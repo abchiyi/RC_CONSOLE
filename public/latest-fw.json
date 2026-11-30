@@ -2,5 +2,5 @@
   "fw_version": "3.3.1",
   "commit": "444630c5",
   "released_at": "2026-11-30",
-  "notes": "feat(proto): get_info 上报配置 schema 版本(cfg_schema_version)\n\n- config.h 定义 CFG_SCHEMA_MAJOR/MINOR(当前 2.0), 确立'TLV 布局变更必递增 major'约定\n- get_info 末尾追加 u8 major + u8 minor, 旧上位机顺序读取自然忽略\n- 上位机未收到此字段(旧固件)按 V1 兼容模式处理, 见 Legacy_Config_Import_Plan.md"
+  "notes": "旧配置兼容性修正"
 }
