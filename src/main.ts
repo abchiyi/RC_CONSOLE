@@ -23,6 +23,7 @@ import { useCalibrationStore } from '@/stores/calibration'
 import { useChannelStore } from '@/stores/channels'
 import { useConfigStore } from '@/stores/config'
 import { useLinkStatsStore } from '@/stores/linkStats'
+import { useSysStatsStore } from '@/stores/sysStats'
 import { usePowerStore } from '@/stores/power'
 import { handleStreamResponse } from '@/stores/stream'
 import { useTelemetryStore } from '@/stores/telemetry'
@@ -105,6 +106,12 @@ function routeObject (obj: Record<string, unknown>): void {
   // get_power_cfg / set_power_cfg / get_power_state → 电源 Store
   if (cmd.includes('power')) {
     usePowerStore().handleResponse(obj)
+    return
+  }
+
+  // get_sys_stats → 设备状态 Store (CPU/堆)
+  if (cmd === 'get_sys_stats') {
+    useSysStatsStore().handleResponse(obj)
     return
   }
 

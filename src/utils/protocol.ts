@@ -61,6 +61,8 @@ export const CMD = {
   LICENSE_ACTIVATE: 0x00_08,
   LICENSE_STATUS: 0x00_09,
   LICENSE_TRIAL: 0x00_0A,
+  // 设备状态: 空闲堆/最大块/最小堆 + 每核 CPU 空闲计数 (前端差分算 %)
+  GET_SYS_STATS: 0x00_0B,
   GET_CONFIG: 0x01_01,
   SET_MODEL: 0x01_02,
   GET_MODEL: 0x01_03,
@@ -167,6 +169,7 @@ export const CMD_NAME_TO_ID: Record<string, number> = {
   license_activate: CMD.LICENSE_ACTIVATE,
   license_status: CMD.LICENSE_STATUS,
   license_trial: CMD.LICENSE_TRIAL,
+  get_sys_stats: CMD.GET_SYS_STATS,
   get_config: CMD.GET_CONFIG,
   set_model: CMD.SET_MODEL,
   get_model: CMD.GET_MODEL,

@@ -968,6 +968,7 @@ export function decodeResponse(cmdId: number, status: number, data: Uint8Array):
     switch (cmdId) {
       case CMD.GET_INFO: return decodeGetInfo(r, name)
       case CMD.GET_EFUSE: return decodeEfuse(r, name)
+      case CMD.GET_SYS_STATS: return decodeSysStats(r, name)
       case CMD.GET_CONFIG: return decodeGetConfig(r, name)
       case CMD.GET_MODEL: return { cmd: name, ...decodeModelTlv(data) }
       case CMD.CAL_STATUS: return decodeCalStatus(r, name)
@@ -1145,6 +1146,30 @@ function decodeEfuse(r: Reader, name: string): Record<string, unknown> {
     switch_status: r.u8(),            // 0=未尝试（非 Release） 1=已烧写 2=烧写失败
     switch_err: r.u8(),               // 烧写失败时的 esp_err_t
   }
+}
+
+/** 组合 u32 hi+lo → number（≤2^53 安全） */
+function u64FromHiLo (r: Reader): number {
+  const hi = r.u32()
+  const lo = r.u32()
+  return hi * 0x1_0000_0000 + lo
+}
+
+function decodeSysStats (r: Reader, name: string): Record<string, unknown> {
+  // payload（与固件 CMD_GET_SYS_STATS 对齐）：
+  //   u32 free_heap + u32 largest_block + u32 min_free_heap
+  //   + u64 wall_us + u8 core_count + 每核 u64 idle_us（FreeRTOS run-time 计数, esp_timer µs）
+  //   CPU% 由前端对两次轮询差分: usage = 1 - Δidle/Δwall
+  const free_heap = r.u32()
+  const largest_block = r.u32()
+  const min_free_heap = r.u32()
+  const wall_us = u64FromHiLo(r)
+  const core_count = r.u8()
+  const cores: number[] = []
+  for (let i = 0; i < core_count; i++) {
+    cores.push(u64FromHiLo(r))
+  }
+  return { cmd: name, free_heap, largest_block, min_free_heap, wall_us, cores }
 }
 
 function decodeGetInfo(r: Reader, name: string): Record<string, unknown> {
