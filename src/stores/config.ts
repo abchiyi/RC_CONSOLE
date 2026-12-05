@@ -97,6 +97,8 @@ export interface AppConfig {
   radio_mode: number
   active_model: number
   lpf_alpha: number
+  /** 运行槽位 (固件 get_config tag 0x04; 惰性化后 SET_MODEL 只允许写此槽) */
+  runtime_model?: number
   models: ModelConfig[]
 }
 
@@ -158,6 +160,8 @@ export const useConfigStore = defineStore('config', () => {
    * 注：`SET_ACTIVE`（设为默认，0x0104）固件侧收到即 `Config.save()` 落 NVS → 不计入。
    */
   const cfgDirty = ref(false)
+  /** 设备当前运行槽位 (get_config 回读 + setRuntimeModel 本地跟踪); null=尚未得知 */
+  const runtimeModel = ref<number | null>(null)
 
   /** 供页面在「直接改写 store 内配置」后标记未保存（如模型级曲线总开关） */
   function markConfigDirty(): void {
@@ -369,12 +373,23 @@ export const useConfigStore = defineStore('config', () => {
     try {
       const ok = await p
       // 运行槽位同样只写 RAM（固件 CMD_SET_RUNTIME_MODEL 不落 NVS）→ 计入未保存
-      if (ok !== false) cfgDirty.value = true
+      if (ok !== false) {
+        runtimeModel.value = slot
+        cfgDirty.value = true
+      }
       return ok !== false
     } catch { error.value = '切换运行模型超时'; return false }
   }
 
   async function setModel(slot: number, data: ModelConfig): Promise<boolean> {
+    // 惰性化: 固件只允许写 runtime 槽。目标槽 != 当前 runtime → 先切过去
+    // (否则固件回 S_NOT_SUPPORTED)。runtimeModel 尚未得知(null)时跳过, 交由固件兜底报错。
+    if (runtimeModel.value !== null && runtimeModel.value !== slot) {
+      if (!await setRuntimeModel(slot)) {
+        error.value = '切换到目标模型失败'
+        return false
+      }
+    }
     // 差分同步: 与已同步 baseline 对比, 无变化则跳过发送 (视为成功)
     const diff = diffModel(data, syncedModels.value[slot])
     if (!diff) return true
@@ -691,6 +706,7 @@ export const useConfigStore = defineStore('config', () => {
         radio_mode: incoming.radio_mode ?? prev?.radio_mode ?? 0,
         active_model: incoming.active_model ?? prev?.active_model ?? 0,
         lpf_alpha: incoming.lpf_alpha ?? prev?.lpf_alpha ?? 0,
+        runtime_model: incoming.runtime_model ?? prev?.runtime_model ?? 0,
         models: incoming.models.map((m, i) => {
           const name = m.name || prev?.models?.[i]?.name || ''
           // 固件返回的权威 name 同步到 baseline, 避免后续差分误报 name 变化
@@ -706,6 +722,7 @@ export const useConfigStore = defineStore('config', () => {
           }
         }),
       }
+      if (typeof incoming.runtime_model === 'number') runtimeModel.value = incoming.runtime_model
     }
     if (json.channel_count !== undefined && json.input_sources) {
       deviceInfo.value = json as unknown as DeviceInfo
