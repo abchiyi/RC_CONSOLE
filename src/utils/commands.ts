@@ -15,6 +15,7 @@ import {
   FLAG_FRAGMENTED,
   STATUS_OK,
   STATUS_INTERNAL,
+  MODEL_CHUNK_HINT,
   STREAM_CHANNELS,
   STREAM_RAW_IMU,
   STREAM_POWER,
@@ -385,6 +386,22 @@ function encodeParams(id: number, w: Writer, params: Record<string, unknown>): v
     case CMD.SET_ACTIVE:
     case CMD.SET_RUNTIME_MODEL:
       w.u8(Number(params.slot ?? 0))
+      break
+    case CMD.MODEL_GET_BEGIN:
+      w.u8(Number(params.slot ?? 0))
+      break
+    case CMD.MODEL_GET_CHUNK:
+      w.u16(Number(params.offset ?? 0))
+      w.u16(Number(params.want ?? MODEL_CHUNK_HINT))
+      break
+    case CMD.MODEL_SET_BEGIN:
+      w.u8(Number(params.slot ?? 0))
+      w.u8(Number(params.flags ?? 0))
+      w.u16(Number(params.total ?? 0))
+      break
+    case CMD.MODEL_SET_CHUNK:
+      w.u16(Number(params.offset ?? 0))
+      if (params.data instanceof Uint8Array) w.bytes(params.data)
       break
     case CMD.SET_MODEL:
       w.u8(Number(params.slot ?? 0))
@@ -946,6 +963,21 @@ export function decodeResponse(cmdId: number, status: number, data: Uint8Array):
         return { cmd: name, ok: true, accepted_total: r.u32() }
       case CMD.CONFIG_IMPORT_APPLY:
         return { cmd: name, ok: true, item_count: r.u8(), message: r.str() }
+      // ── 模型分片读写会话（§5.16）──
+      case CMD.MODEL_GET_BEGIN:
+        return { cmd: name, ok: true, total_len: r.u16(), chunk_hint: r.u16() }
+      case CMD.MODEL_GET_CHUNK: {
+        const offset = r.u16()
+        return { cmd: name, ok: true, offset, bytes: data.subarray(r.offset) }
+      }
+      case CMD.MODEL_GET_END:
+        return { cmd: name, ok: true }
+      case CMD.MODEL_SET_BEGIN:
+        return { cmd: name, ok: true, chunk_hint: r.u16() }
+      case CMD.MODEL_SET_CHUNK:
+        return { cmd: name, ok: true, accepted: r.u16() }
+      case CMD.MODEL_SET_COMMIT:
+        return { cmd: name, ok: true }
       // ── 许可证（仅付费版固件）──
       case CMD.LICENSE_CHALLENGE: {
         // salt(16) ‖ mac(6) ‖ chip_rev(1) = 23B → base64url，供离线签发工具直接食用

@@ -90,6 +90,13 @@ export const CMD = {
   CONFIG_IMPORT_BEGIN: 0x01_13,
   CONFIG_IMPORT_CHUNK: 0x01_14,
   CONFIG_IMPORT_APPLY: 0x01_15,
+  // 模型分片读写会话（§5.16）：单槽模型 TLV 按 MODEL_CHUNK_HINT 分片，完整对象仅 config 组件持有
+  MODEL_GET_BEGIN: 0x01_20,
+  MODEL_GET_CHUNK: 0x01_21,
+  MODEL_GET_END: 0x01_22,
+  MODEL_SET_BEGIN: 0x01_23,
+  MODEL_SET_CHUNK: 0x01_24,
+  MODEL_SET_COMMIT: 0x01_25,
   OTA_BEGIN: 0x02_01,
   OTA_CHUNK: 0x02_02,
   OTA_FINISH: 0x02_03,
@@ -131,6 +138,9 @@ export const CMD = {
 
 /** ELRS_FLASH_BEGIN 的 flags 位（对齐固件 protocol.h FlashBeginFlags） */
 export const FLASH_BEGIN_ERASE_ALL = 0x01
+
+/** 模型分片会话 chunk 尺寸（对齐固件 MODEL_CHUNK_HINT） */
+export const MODEL_CHUNK_HINT = 512
 
 /** 事件 ID */
 export const EVENT_STREAM_DATA = 0x00_01
@@ -175,6 +185,12 @@ export const CMD_NAME_TO_ID: Record<string, number> = {
   config_import_begin: CMD.CONFIG_IMPORT_BEGIN,
   config_import_chunk: CMD.CONFIG_IMPORT_CHUNK,
   config_import_apply: CMD.CONFIG_IMPORT_APPLY,
+  model_get_begin: CMD.MODEL_GET_BEGIN,
+  model_get_chunk: CMD.MODEL_GET_CHUNK,
+  model_get_end: CMD.MODEL_GET_END,
+  model_set_begin: CMD.MODEL_SET_BEGIN,
+  model_set_chunk: CMD.MODEL_SET_CHUNK,
+  model_set_commit: CMD.MODEL_SET_COMMIT,
   ota_begin: CMD.OTA_BEGIN,
   ota_chunk: CMD.OTA_CHUNK,
   ota_finish: CMD.OTA_FINISH,

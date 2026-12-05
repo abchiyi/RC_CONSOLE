@@ -6,7 +6,8 @@ import { ref, computed } from 'vue'
 import { serialService } from '@/services/SerialService'
 import { RequestResponseHandler, waitIdempotentAck } from '@/utils/requestResponse'
 import type { AckResult } from '@/utils/requestResponse'
-import { encodeChannelTlv } from '@/utils/commands'
+import { encodeChannelTlv, decodeModelTlv, encodeModelDiffTlv } from '@/utils/commands'
+import { readModel, writeModel, MODEL_FLAG_PARTIAL } from '@/services/modelSession'
 
 export interface InputSourceInfo {
   id: string
@@ -285,6 +286,14 @@ export const useConfigStore = defineStore('config', () => {
     loading.value = false
   }
 
+  /** 分片读取单槽模型并写回状态 + 差分 baseline（§5.16） */
+  async function readModelIntoState(slot: number): Promise<void> {
+    const tlv = await readModel(slot)
+    const m = decodeModelTlv(tlv)
+    if (config.value) config.value.models[slot] = m
+    syncedModels.value[slot] = cloneModel(m)
+  }
+
   // 逐个拉取所有模型（避免大数据截断）
   async function fetchAllModels(activeSlot?: number): Promise<void> {
     const count = deviceInfo.value?.model_count ?? 0
@@ -302,12 +311,9 @@ export const useConfigStore = defineStore('config', () => {
     }
 
     for (let slot = 0; slot < count; slot++) {
-      const tag = `get_model_${slot}`
-      const p = rr.wait(tag, 2000)
       _pendingModelSlot = slot
-      await serialService.sendCommand('get_model', { slot })
       try {
-        await p
+        await readModelIntoState(slot)
       } catch {
         console.warn(`[Config] model ${slot} 超时`)
       }
@@ -335,11 +341,11 @@ export const useConfigStore = defineStore('config', () => {
 
   async function fetchModel(slot: number): Promise<void> {
     loading.value = true
-    const tag = `get_model_${slot}`
-    // 5000ms: BLE 下 get_model 响应 ~1.5KB 需多帧通知, 2s 过短导致 baseline 拉取失败 → 差分退化为全量
     _pendingModelSlot = slot
-    if (!await requestWithRetry(tag, () => serialService.sendCommand('get_model', { slot }), 5000)) {
-      console.warn(`[Config] model ${slot} 超时`)
+    try {
+      await readModelIntoState(slot)
+    } catch (e) {
+      console.warn(`[Config] model ${slot} 读取失败:`, e)
     }
     _pendingModelSlot = null
     loading.value = false
@@ -372,19 +378,16 @@ export const useConfigStore = defineStore('config', () => {
     // 差分同步: 与已同步 baseline 对比, 无变化则跳过发送 (视为成功)
     const diff = diffModel(data, syncedModels.value[slot])
     if (!diff) return true
-    const tag = `set_model_${slot}`
-    const p = rr.wait(tag, 3000)
-    await serialService.sendCommand('set_model', { slot, diff })
+    // 分片写入 (FLAG_PARTIAL): 固件按现有 RAM 模型合并缺失字段
+    const tlv = encodeModelDiffTlv(diff.name, diff.channels, diff.curveEnabled, diff.modelId)
     try {
-      const ok = await p
+      await writeModel(slot, tlv, MODEL_FLAG_PARTIAL)
       // 成功后更新 baseline, 作为下一次差分的基准
-      if (ok) {
-        syncedModels.value[slot] = cloneModel(data)
-        cfgDirty.value = true // 0x0102 只写设备 RAM → 需显式「保存到设备」才落 NVS
-      }
-      return ok !== false
+      syncedModels.value[slot] = cloneModel(data)
+      cfgDirty.value = true // 0x0102 只写设备 RAM → 需显式「保存到设备」才落 NVS
+      return true
     } catch {
-      error.value = '模型写入超时'
+      error.value = '模型写入失败'
       return false
     }
   }
