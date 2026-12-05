@@ -23,7 +23,6 @@ import {
   STREAM_FACTORY,
   STREAM_XBOX_OUTPUT,
   EVENT_STREAM_DATA,
-  EVENT_TRAINER_STATE,
   Writer,
   Reader,
   buildFrame,
@@ -35,102 +34,6 @@ import {
 } from './protocol'
 import type { ModelChannel, ModelConfig } from '@/stores/config'
 import { RAW_MIN, RAW_CENTER, RAW_MAX } from './crsf'
-
-// ── 教练输入 / Trainer（与固件 config.h TrainerConfig / codec write_trainer_fields 一致）──
-
-export const TRAINER_CH_OFF = 0xFF
-export const TRAINER_CH_COUNT = 8
-
-/** 教练通道叠加项（输出通道 → 教练帧通道映射，EdgeTX Trainer 页一行） */
-export interface TrainerChannelCfg {
-  /** 教练帧通道 (0-7)，0xFF = 未映射 (Off) */
-  trainer_ch: number
-  /** 0=Off 1=Replace(替换) 2=Add(叠加) */
-  mode: 0 | 1 | 2
-  /** 0~100，教练偏移量占比百分比 */
-  weight: number
-}
-
-export interface TrainerGateCfg {
-  enabled: boolean
-  /** 监视的输出通道 (0-15) */
-  source_channel: number
-  /** 区间下限 (CRSF raw) */
-  low: number
-  /** 区间上限 (CRSF raw) */
-  high: number
-}
-
-export interface TrainerCfg {
-  /** 1=UART/CRSF（待实现）；0=旧蓝牙后端值，固件解码时钳到 UART */
-  backend: number
-  /** 失联行为：0=保持最后值(hold) 1=回中(992) */
-  failsafe: number
-  gate: TrainerGateCfg
-  /** 16 项，与输出通道一一对应 */
-  channels: TrainerChannelCfg[]
-}
-
-export function defaultTrainerConfig (): TrainerCfg {
-  return {
-    backend: 1,
-    failsafe: 0,
-    gate: { enabled: false, source_channel: 0, low: 1000, high: 2000 },
-    channels: Array.from({ length: 16 }, () => ({
-      trainer_ch: TRAINER_CH_OFF, mode: 0 as 0, weight: 100,
-    })),
-  }
-}
-
-/**
- * 教练配置裸字段编解码（协议单块命令专用，无模型级 0x14 TLV 包裹）。
- * 布局: [backend u8][failsafe u8][gate: en u8, src u8, low u16, high u16][count u8]
- *       [entry × count: chIdx u8, trainer_ch u8, mode u8, weight u8]
- * 仅编码已映射项，与固件对称。
- */
-export function encodeTrainerFields (cfg: TrainerCfg): Uint8Array {
-  const w = new Writer()
-  w.u8(cfg.backend)
-  w.u8(cfg.failsafe)
-  w.u8(cfg.gate.enabled ? 1 : 0)
-  w.u8(cfg.gate.source_channel)
-  w.u16(cfg.gate.low)
-  w.u16(cfg.gate.high)
-  const mapped = cfg.channels.filter(c => c.trainer_ch !== TRAINER_CH_OFF)
-  w.u8(mapped.length)
-  cfg.channels.forEach((c, idx) => {
-    if (c.trainer_ch === TRAINER_CH_OFF) return
-    w.u8(idx)
-    w.u8(c.trainer_ch)
-    w.u8(c.mode)
-    w.u8(c.weight)
-  })
-  return w.toBytes()
-}
-
-export function decodeTrainerFields (r: Reader): TrainerCfg {
-  const cfg = defaultTrainerConfig()
-  cfg.backend = r.u8()
-  cfg.failsafe = r.u8()
-  cfg.gate.enabled = r.u8() !== 0
-  cfg.gate.source_channel = r.u8()
-  cfg.gate.low = r.u16()
-  cfg.gate.high = r.u16()
-  const count = r.u8()
-  for (let k = 0; k < count; k++) {
-    const idx = r.u8()
-    const tch = r.u8()
-    const mode = r.u8()
-    const weight = r.u8()
-    if (idx >= cfg.channels.length) throw new Error(`教练配置坏数据: 通道下标 ${idx}`)
-    cfg.channels[idx] = {
-      trainer_ch: tch < TRAINER_CH_COUNT ? tch : TRAINER_CH_OFF,
-      mode: (mode <= 2 ? mode : 0) as 0 | 1 | 2,
-      weight,
-    }
-  }
-  return cfg
-}
 
 // ── Xbox 手柄输出映射 / 灵敏度（与固件 components/xbox_cfg/xbox_cfg.h 逐字节一致）──
 
@@ -568,14 +471,6 @@ function encodeParams(id: number, w: Writer, params: Record<string, unknown>): v
     case CMD.XBOX_SET_CFG:
       // 19B blob（u8 version + 6×{source,invert,half_range_deg}）
       if (params.data instanceof Uint8Array) w.bytes(params.data)
-      break
-    // ── 教练输入 / Trainer ──
-    case CMD.TRAINER_GET_CONFIG:
-      w.u8(Number(params.slot ?? 0))
-      break
-    case CMD.TRAINER_SET_CONFIG:
-      w.u8(Number(params.slot ?? 0))
-      w.bytes(encodeTrainerFields(params.trainer as TrainerCfg))
       break
     // ── 许可证（仅付费版固件）──
     case CMD.LICENSE_CHALLENGE:
@@ -1032,11 +927,6 @@ export function decodeResponse(cmdId: number, status: number, data: Uint8Array):
       case CMD.XBOX_SET_CFG:
         // 两者响应同为 19B 生效值 blob；SET 的回显用于核对设备实际采用的配置
         return { cmd: name, ok: true, xbox: decodeXboxBlob(data) }
-      // ── 教练输入 / Trainer ──
-      case CMD.TRAINER_GET_CONFIG:
-        return { cmd: name, ok: true, trainer: decodeTrainerFields(r) }
-      case CMD.TRAINER_SET_CONFIG:
-        return { cmd: name, ok: true }
       // ── 配置备份 / 还原（§5.15）──
       case CMD.CONFIG_EXPORT_BEGIN:
         return {
@@ -1191,16 +1081,10 @@ function decodeGetInfo(r: Reader, name: string): Record<string, unknown> {
   // 配置 schema 版本（备份编解码引擎用，尾追加字段；旧固件无此字段 → undefined，
   // 由备份流程按 V1 兼容模式处理——未上报等价于早于 V2，见 Legacy_Config_Import_Plan.md §二）
   const cfg_schema_version = r.remaining >= 2 ? `${r.u8()}.${r.u8()}` : undefined
-  // 教练输入能力位（尾追加字段；旧固件无此字段 → undefined，视为不支持）
-  //   supported=编译启用即 true；usable=许可证激活（执行层门禁在固件叠加层，此位仅供 UI 置灰）
-  const trainerSupported = r.remaining >= 1 ? !!r.u8() : undefined
-  const trainerUsable = r.remaining >= 1 ? !!r.u8() : undefined
   return {
     cmd: name, device, fw_version, hw_version,
     model_count, channel_count, input_src_count,
     input_sources, button_triggers, secure_mode, cfg_schema_version,
-    trainer_supported: trainerSupported,
-    trainer_usable: trainerUsable,
   }
 }
 
@@ -1469,10 +1353,6 @@ export function decodeEvent(payload: Uint8Array, streamFlags = 0): Record<string
   if (r.remaining < 3) return null
   const eventId = r.u16()
   const contentType = r.u8()
-  // 教练链路状态事件（非流式，负载 = u8 state，无后续 data）
-  if (eventId === EVENT_TRAINER_STATE) {
-    return { evt: eventId, state: contentType }
-  }
   const dataBytes = payload.subarray(r.offset)
   try {
     switch (contentType) {

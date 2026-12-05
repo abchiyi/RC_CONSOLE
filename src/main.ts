@@ -27,7 +27,6 @@ import { useSysStatsStore } from '@/stores/sysStats'
 import { usePowerStore } from '@/stores/power'
 import { handleStreamResponse } from '@/stores/stream'
 import { useTelemetryStore } from '@/stores/telemetry'
-import { useTrainerStore } from '@/stores/trainer'
 import { useXboxStore } from '@/stores/xbox'
 
 // Components
@@ -54,20 +53,8 @@ function routeObject (obj: Record<string, unknown>): void {
     return
   }
 
-  // 教练链路状态变化沿（EVT_TRAINER_STATE，非流式事件）
-  if (obj.evt === 0x00_02) {
-    useTrainerStore().handleEvent(Number(obj.state))
-    return
-  }
-
   const cmd = obj.cmd as string | undefined
   if (!cmd) {
-    return
-  }
-
-  // trainer_* → 教练 Store
-  if (cmd.startsWith('trainer_')) {
-    useTrainerStore().handleResponse(obj)
     return
   }
 

@@ -33,7 +33,6 @@
 .mdi-battery-charging:before { content: "\F0084"; }
 .mdi-bell-outline:before { content: "\F009C"; }
 .mdi-bluetooth:before { content: "\F00AF"; }
-.mdi-bluetooth-audio:before { content: "\F00B0"; }
 .mdi-check:before { content: "\F012C"; }
 .mdi-check-circle:before { content: "\F05E0"; }
 .mdi-check-circle-outline:before { content: "\F05E1"; }
@@ -48,13 +47,11 @@
 .mdi-close:before { content: "\F0156"; }
 .mdi-close-circle-outline:before { content: "\F015A"; }
 .mdi-cog:before { content: "\F0493"; }
-.mdi-cog-outline:before { content: "\F08BB"; }
 .mdi-content-copy:before { content: "\F018F"; }
 .mdi-content-save:before { content: "\F0193"; }
 .mdi-crosshairs-gps:before { content: "\F01A4"; }
 .mdi-delete-alert:before { content: "\F10A5"; }
 .mdi-delete-outline:before { content: "\F09E7"; }
-.mdi-door-open:before { content: "\F081C"; }
 .mdi-download:before { content: "\F01DA"; }
 .mdi-file:before { content: "\F0214"; }
 .mdi-file-export:before { content: "\F021D"; }
@@ -68,7 +65,6 @@
 .mdi-hand-back-right:before { content: "\F0E47"; }
 .mdi-heart-outline:before { content: "\F02D5"; }
 .mdi-help-circle:before { content: "\F02D7"; }
-.mdi-identifier:before { content: "\F0EFE"; }
 .mdi-information:before { content: "\F02FC"; }
 .mdi-information-outline:before { content: "\F02FD"; }
 .mdi-key-outline:before { content: "\F0DD6"; }
@@ -97,9 +93,6 @@
 .mdi-shimmer:before { content: "\F1545"; }
 .mdi-speedometer:before { content: "\F04C5"; }
 .mdi-swap-horizontal:before { content: "\F04E1"; }
-.mdi-table-large:before { content: "\F04F1"; }
-.mdi-tag:before { content: "\F04F9"; }
-.mdi-tag-text-outline:before { content: "\F04FD"; }
 .mdi-timer-cog:before { content: "\F1925"; }
 .mdi-timer-outline:before { content: "\F051B"; }
 .mdi-timer-play-outline:before { content: "\F1AE1"; }

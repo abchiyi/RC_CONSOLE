@@ -6,7 +6,6 @@
     <v-navigation-drawer v-if="serial.connected && !isSetup" v-model="drawer" width="240">
       <v-list density="compact" nav>
         <v-list-item prepend-icon="mdi-cog" title="通道配置" to="/config" />
-        <v-list-item prepend-icon="mdi-swap-horizontal" title="教练输入" to="/trainer" />
         <v-list-item prepend-icon="mdi-chip" title="传感器" to="/calibration" />
         <v-list-item prepend-icon="mdi-antenna" title="ELRS" to="/elrs" />
         <v-list-item prepend-icon="mdi-access-point-network" title="遥测" to="/telemetry" />
