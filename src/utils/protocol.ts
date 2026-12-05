@@ -125,6 +125,14 @@ export const CMD = {
   //   GET: req 空 → resp 64B；SET: req 64B → resp 64B 生效值回显
   XBOX_GET_CFG: 0x09_01,
   XBOX_SET_CFG: 0x09_02,
+  // 教练输入（Trainer，模型级叠加层；免费版可见不可用，执行层门禁在固件叠加层）
+  //   ★ 蓝牙链路命令 (SCAN/SCAN_RESULTS/CONNECT/DISCONNECT/GET_STATUS) 已随固件
+  //     蓝牙后端移除 (2026-12-04, ESP-GAMEPAD-2-RC docs/plans/Trainer_Backpack_Plan.md)。
+  //     保留 GET/SET_CONFIG —— 门控/映射配置属于叠加引擎, 与后端无关 (CRSF 后端复用)。
+  //   GET_CONFIG:  req u8 slot → resp 裸字段 blob（见 commands.ts encode/decodeTrainerFields）
+  //   SET_CONFIG:  req u8 slot + blob → resp 空（仅内存生效，走 SAVE 统一落盘）
+  TRAINER_GET_CONFIG: 0x01_0E,
+  TRAINER_SET_CONFIG: 0x01_0F,
 } as const
 
 /** ELRS_FLASH_BEGIN 的 flags 位（对齐固件 protocol.h FlashBeginFlags） */
@@ -132,6 +140,8 @@ export const FLASH_BEGIN_ERASE_ALL = 0x01
 
 /** 事件 ID */
 export const EVENT_STREAM_DATA = 0x00_01
+/** 教练链路状态变化沿（payload: u8 state，语义同固件 Trainer::State） */
+export const EVENT_TRAINER_STATE = 0x00_02
 
 /** STREAM content_type */
 export const STREAM_CHANNELS = 0
@@ -204,6 +214,8 @@ export const CMD_NAME_TO_ID: Record<string, number> = {
   set_rf_bypass: CMD.SET_RF_BYPASS,
   xbox_get_cfg: CMD.XBOX_GET_CFG,
   xbox_set_cfg: CMD.XBOX_SET_CFG,
+  trainer_get_config: CMD.TRAINER_GET_CONFIG,
+  trainer_set_config: CMD.TRAINER_SET_CONFIG,
 }
 
 const CMD_ID_TO_NAME: Record<number, string> = Object.fromEntries(

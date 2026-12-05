@@ -26,6 +26,7 @@ declare module 'vue-router/auto-routes' {
     '/setup': RouteRecordInfo<'/setup', '/setup', Record<never, never>, Record<never, never>>,
     '/system': RouteRecordInfo<'/system', '/system', Record<never, never>, Record<never, never>>,
     '/telemetry': RouteRecordInfo<'/telemetry', '/telemetry', Record<never, never>, Record<never, never>>,
+    '/trainer': RouteRecordInfo<'/trainer', '/trainer', Record<never, never>, Record<never, never>>,
     '/xbox': RouteRecordInfo<'/xbox', '/xbox', Record<never, never>, Record<never, never>>,
   }
 
@@ -70,6 +71,10 @@ declare module 'vue-router/auto-routes' {
     }
     'src/pages/telemetry.vue': {
       routes: '/telemetry'
+      views: never
+    }
+    'src/pages/trainer.vue': {
+      routes: '/trainer'
       views: never
     }
     'src/pages/xbox.vue': {

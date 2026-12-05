@@ -20,6 +20,10 @@ export interface DeviceInfo {
   secure_mode?: number     // 安全模式：0=未加密 1=Development 2=Release
   /** 配置 schema 版本（"major.minor"，备份编解码引擎用）；旧固件不上报 → undefined，按 V1 兼容模式处理 */
   cfg_schema_version?: string
+  /** 教练输入编译支持（尾追加能力位；旧固件不上报 → undefined，视为不支持） */
+  trainer_supported?: boolean
+  /** 教练输入可用（许可证激活；执行层门禁在固件叠加层，此位仅供 UI 置灰） */
+  trainer_usable?: boolean
   model_count: number
   channel_count: number
   input_sources: InputSourceInfo[]
