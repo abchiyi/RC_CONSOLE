@@ -28,6 +28,7 @@
                   rounded
                   class="sys-bar"
                 />
+                <span class="sys-label">{{ cpu }}%</span>
               </div>
             </div>
           </div>
@@ -48,13 +49,13 @@
               rounded
               class="sys-bar sys-bar-single"
             />
-            <span class="sys-label">{{ memText }}</span>
+            <span class="sys-label">{{ memPct }}%</span>
           </div>
         </template>
         <template v-if="memTotalKB">
           已用 {{ memRatio.toFixed(0) }}% · 空闲堆 {{ heapKB?.free }} / {{ memTotalKB }} KB
         </template>
-        <template v-else>空闲堆 {{ heapKB?.free }} KB</template>
+        <template v-else>空闲堆 {{ heapKB?.free }} KB ({{ memPct }}% 已用)</template>
         · 最大块 {{ heapKB?.largest }} KB · 历史最低 {{ heapKB?.min }} KB
       </v-tooltip>
     </template>
@@ -102,10 +103,8 @@
     return free < 24 * 1024 ? 'error' : undefined
   })
 
-  /** 辅助文本: "60.7/265K" (总量未知时退化为 "60.7K") */
-  const memText = computed(() =>
-    memTotalKB.value ? `${heapKB.value?.free}/${memTotalKB.value}K` : `${heapKB.value?.free}K`,
-  )
+  /** 内存已用百分比 (进度条旁数值, tooltip 里补 KB 明细) */
+  const memPct = computed(() => Math.round(memRatio.value))
 </script>
 
 <style scoped>
