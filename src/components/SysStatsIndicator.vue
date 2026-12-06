@@ -33,7 +33,7 @@
         CPU{{ i }}: {{ cpu }}%
       </v-tooltip>
 
-      <!-- 内存: 绿色小进度条 (free/total) + 辅助文本 "空闲/总量 KB"; tooltip 带完整四项 -->
+      <!-- 内存: 绿色小进度条表示已用堆 (used/total) + 辅助文本 "空闲/总量 KB"; tooltip 带完整四项 -->
       <v-tooltip location="top">
         <template #activator="{ props }">
           <div v-bind="props" class="sys-mem">
@@ -49,7 +49,7 @@
           </div>
         </template>
         <template v-if="memTotalKB">
-          空闲堆 {{ heapKB?.free }} / {{ memTotalKB }} KB ({{ memRatio.toFixed(0) }}%)
+          已用 {{ memRatio.toFixed(0) }}% · 空闲堆 {{ heapKB?.free }} / {{ memTotalKB }} KB
         </template>
         <template v-else>空闲堆 {{ heapKB?.free }} KB</template>
         · 最大块 {{ heapKB?.largest }} KB · 历史最低 {{ heapKB?.min }} KB
@@ -78,11 +78,12 @@
     return total > 0 ? Math.round(total / 1024) : null
   })
 
-  /** 剩余内存比例 0~100 (进度条 model-value) */
+  /** 已使用堆比例 0~100 (进度条 model-value: 绿条表示已用部分) */
   const memRatio = computed(() => {
     const s = sysStats.stats
     if (!s || !s.total_heap) return 0
-    return Math.min(100, Math.max(0, (s.free_heap / s.total_heap) * 100))
+    const used = s.total_heap - s.free_heap
+    return Math.min(100, Math.max(0, (used / s.total_heap) * 100))
   })
 
   /** 辅助文本: "60.7/265K" (总量未知时退化为 "60.7K") */
