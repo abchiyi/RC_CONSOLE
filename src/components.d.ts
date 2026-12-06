@@ -27,6 +27,7 @@ declare module 'vue' {
     RouterView: typeof import('vue-router')['RouterView']
     SliderLabel: typeof import('./components/SliderLabel.vue')['default']
     StickCross: typeof import('./components/xbox/StickCross.vue')['default']
+    SysStatsIndicator: typeof import('./components/SysStatsIndicator.vue')['default']
     ThemeModeToggle: typeof import('./components/ThemeModeToggle.vue')['default']
     XboxReportCard: typeof import('./components/xbox/XboxReportCard.vue')['default']
   }
