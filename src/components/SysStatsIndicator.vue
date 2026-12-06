@@ -12,29 +12,29 @@
     </template>
 
     <template v-else>
-      <!-- CPU: icon + 双核细条上下堆叠 (C0/C1 各一根, tooltip 显示各自占用) -->
+      <!-- CPU: 一个 cpu icon 分每核心一行 (C0/C1 标签 + 各自绿条) -->
       <v-tooltip location="top">
         <template #activator="{ props }">
           <div v-bind="props" class="sys-item">
             <v-icon :size="15" :color="cpuIconColor">mdi-cpu-64-bit</v-icon>
             <div class="sys-bars">
-              <v-progress-linear
-                v-for="(cpu, i) in sysStats.stats.cpu"
-                :key="i"
-                :model-value="cpu"
-                color="success"
-                height="4"
-                rounded
-                class="sys-bar"
-              />
+              <div v-for="(cpu, i) in sysStats.stats.cpu" :key="i" class="sys-bar-row">
+                <span class="sys-core-tag">C{{ i }}</span>
+                <v-progress-linear
+                  :model-value="cpu"
+                  color="success"
+                  height="5"
+                  rounded
+                  class="sys-bar"
+                />
+              </div>
             </div>
-            <span class="sys-label">{{ cpuAvg }}%</span>
           </div>
         </template>
         <div v-for="(cpu, i) in sysStats.stats.cpu" :key="i">CPU{{ i }}: {{ cpu }}%</div>
       </v-tooltip>
 
-      <!-- 内存: icon + 已用堆绿条 + 辅助文本 "空闲/总量 KB" -->
+      <!-- 内存: memory icon + 已用堆绿条 + 辅助文本 -->
       <v-tooltip location="top">
         <template #activator="{ props }">
           <div v-bind="props" class="sys-item">
@@ -43,7 +43,7 @@
               v-if="memTotalKB"
               :model-value="memRatio"
               color="success"
-              height="4"
+              height="12"
               rounded
               class="sys-bar sys-bar-single"
             />
@@ -120,11 +120,26 @@
   gap: 5px;
 }
 
-/* CPU 双核条: 上下堆叠, 各 4px 高 */
+/* CPU 双核条: 上下堆叠, 每行 = C 标签 + 各自绿条 */
 .sys-bars {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.sys-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.sys-core-tag {
+  font-size: 8px;
+  line-height: 1;
+  font-weight: 600;
+  color: rgba(var(--v-theme-on-surface), 0.55);
+  width: 12px;
+  text-align: right;
 }
 
 /* 统一进度条宽度 */
@@ -133,7 +148,7 @@
 }
 
 .sys-bar-single {
-  height: 10px; /* 单条(内存)稍高, 视觉与双条组等高 */
+  height: 14px; /* 单条(内存)稍高, 视觉与双条组等高 */
 }
 
 .sys-idle-icon {
