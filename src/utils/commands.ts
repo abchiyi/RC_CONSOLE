@@ -1091,7 +1091,9 @@ function decodeSysStats (r: Reader, name: string): Record<string, unknown> {
   for (let i = 0; i < core_count; i++) {
     cores.push(u64FromHiLo(r))
   }
-  return { cmd: name, free_heap, largest_block, min_free_heap, wall_us, cores }
+  // 尾追加字段: 内部 SRAM heap 总量 (旧固件无此字段, 按 0 处理 → 进度条退化为仅文本)
+  const total_heap = r.remaining >= 4 ? r.u32() : 0
+  return { cmd: name, free_heap, largest_block, min_free_heap, wall_us, cores, total_heap }
 }
 
 function decodeGetInfo(r: Reader, name: string): Record<string, unknown> {

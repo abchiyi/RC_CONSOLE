@@ -22,6 +22,8 @@ export interface SysStats {
   largest_block: number
   /** 历史最低空闲堆 (B) */
   min_free_heap: number
+  /** 内部 SRAM heap 总量 (B; 旧固件无此字段为 0 → 进度条不可用, 仅文本) */
+  total_heap: number
 }
 
 export const useSysStatsStore = defineStore('sysStats', () => {
@@ -55,6 +57,7 @@ export const useSysStatsStore = defineStore('sysStats', () => {
         free_heap: json.free_heap as number,
         largest_block: json.largest_block as number,
         min_free_heap: json.min_free_heap as number,
+        total_heap: (json.total_heap as number) ?? 0,
       }
       ready.value = true
     }

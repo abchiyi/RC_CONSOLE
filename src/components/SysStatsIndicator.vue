@@ -33,15 +33,26 @@
         CPU{{ i }}: {{ cpu }}%
       </v-tooltip>
 
-      <!-- 内存: 图标 + 空闲堆 KB, tooltip 带完整三项 -->
+      <!-- 内存: 绿色小进度条 (free/total) + 辅助文本 "空闲/总量 KB"; tooltip 带完整四项 -->
       <v-tooltip location="top">
         <template #activator="{ props }">
           <div v-bind="props" class="sys-mem">
-            <v-icon :size="16" :color="memColor">mdi-memory</v-icon>
-            <span class="sys-label">{{ heapKB?.free }}K</span>
+            <v-progress-linear
+              v-if="memTotalKB"
+              :model-value="memRatio"
+              color="success"
+              height="6"
+              rounded
+              class="sys-mem-bar"
+            />
+            <span class="sys-label">{{ memText }}</span>
           </div>
         </template>
-        空闲堆 {{ heapKB?.free }} KB · 最大块 {{ heapKB?.largest }} KB · 历史最低 {{ heapKB?.min }} KB
+        <template v-if="memTotalKB">
+          空闲堆 {{ heapKB?.free }} / {{ memTotalKB }} KB ({{ memRatio.toFixed(0) }}%)
+        </template>
+        <template v-else>空闲堆 {{ heapKB?.free }} KB</template>
+        · 最大块 {{ heapKB?.largest }} KB · 历史最低 {{ heapKB?.min }} KB
       </v-tooltip>
     </template>
   </div>
@@ -61,11 +72,23 @@
     return 'primary'
   }
 
-  /** 内存告警色: 空闲堆 <24KB (低堆告警阈值) 转 error */
-  const memColor = computed(() => {
-    const free = sysStats.stats?.free_heap ?? 0
-    return free < 24 * 1024 ? 'error' : 'primary'
+  /** heap 总量 (KB); 旧固件未上报时为 null → 不渲染进度条 */
+  const memTotalKB = computed(() => {
+    const total = sysStats.stats?.total_heap ?? 0
+    return total > 0 ? Math.round(total / 1024) : null
   })
+
+  /** 剩余内存比例 0~100 (进度条 model-value) */
+  const memRatio = computed(() => {
+    const s = sysStats.stats
+    if (!s || !s.total_heap) return 0
+    return Math.min(100, Math.max(0, (s.free_heap / s.total_heap) * 100))
+  })
+
+  /** 辅助文本: "60.7/265K" (总量未知时退化为 "60.7K") */
+  const memText = computed(() =>
+    memTotalKB.value ? `${heapKB.value?.free}/${memTotalKB.value}K` : `${heapKB.value?.free}K`,
+  )
 </script>
 
 <style scoped>
@@ -80,6 +103,11 @@
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+/* 内存剩余进度条: 小而扁, 与文本等高排列 */
+.sys-mem-bar {
+  width: 44px;
 }
 
 .sys-cpu-core {
