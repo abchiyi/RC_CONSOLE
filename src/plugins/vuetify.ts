@@ -41,15 +41,19 @@ export default createVuetify({
       light: {
         dark: false,
         colors: {
-          primary: bfOrange,
+          primary: bfOrange,      // 品牌琥珀不动
           secondary: '#546e7a',   // 蓝灰辅助
           accent: '#ffc107',      // 亮琥珀高亮
           error: '#e53935',
           info: '#2196f3',
           success: '#2e7d32',
           warning: '#ef6c00',
-          background: '#fafafa',
-          surface: '#ffffff',
+          // 背景/前景重分配: 画布加深让白卡浮出, 文字加深提对比 (疲劳主因是 #fafafa 上白卡近乎同色)
+          background: '#eceff1',  // 画布: 冷灰, 与白卡拉开层级
+          surface: '#ffffff',     // 卡片: 纯白
+          'surface-variant': '#eceff1',
+          'on-surface-variant': '#455a64',
+          'on-surface': '#1a1a1a',
           'on-primary': '#1a1a1a', // 橙色上深色文字 (保证对比度)
           bluetooth: '#477AC7',   // 蓝牙主题蓝
         },

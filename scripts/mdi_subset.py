@@ -36,6 +36,7 @@ CSS_RE = re.compile(r"\.mdi-([a-z0-9-]+)::before\s*\{[^}]*content:\s*\"\\F([0-9A
 EXTRA_ICONS = {
     "minus", "plus", "radiobox-blank", "radiobox-marked", "checkbox-blank-outline", "checkbox-marked",
     "chevron-up", "chevron-down", "menu-down",
+    "chevron-left", "chevron-right",  # v-tabs show-arrows 左右滚动箭头
 }
 
 

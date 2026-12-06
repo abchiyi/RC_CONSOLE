@@ -8,9 +8,6 @@
 
     <v-spacer />
 
-    <!-- 亮/跟随系统/暗: 属于界面偏好而非设备操作, 未连接时同样可用, 故常显 -->
-    <ThemeModeToggle class="ml-2" />
-
     <!-- 连接入口统一收在「未连接」页, 这里只在已连接时给设备操作 -->
     <template v-if="serial.connected">
       <!-- RF 安全门: 校准不齐 → 固件把外部 ELRS 模块的 EN 拉低, 射频完全停发。
@@ -42,17 +39,6 @@
         :loading="resetLoading"
         @click="handleReset"
       />
-
-      <v-btn
-        class="ml-2"
-        color="error"
-        :prepend-icon="serial.isBluetooth ? 'mdi-bluetooth' : 'mdi-usb'"
-        size="small"
-        variant="tonal"
-        @click="serial.disconnect()"
-      >
-        断开连接<template v-if="connectionName">（{{ connectionName }}）</template>
-      </v-btn>
     </template>
   </v-app-bar>
 </template>
@@ -60,11 +46,10 @@
 <script setup lang="ts">
 import { watch, ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import ThemeModeToggle from '@/components/ThemeModeToggle.vue'
 import { useSerialStore } from '@/stores/serial'
 import { useChannelStore } from '@/stores/channels'
 import { useCalibrationStore } from '@/stores/calibration'
-import { serialService, bleService } from '@/services/SerialService'
+import { serialService } from '@/services/SerialService'
 import { CHANNEL_LINK_ONLY } from '@/utils/debugFlags'
 
 defineEmits<{ 'toggle-drawer': [] }>()
@@ -74,12 +59,6 @@ const chStore = useChannelStore()
 const calStore = useCalibrationStore()
 const router = useRouter()
 const resetLoading = ref(false)
-
-// 连接后按钮上显示的名称：蓝牙 → 设备名；串口 → COM 口号（无则留空，仅显示"断开连接"）
-const connectionName = computed(() => {
-  if (serial.isBluetooth) return bleService.deviceName || ''
-  return serial.lastPortPath || ''
-})
 
 /** 顶部状态条 → 进校准向导页。已跳过本次门禁时去传感器页 (强制向导页会立刻把人弹回来) */
 function goCalibrate() {

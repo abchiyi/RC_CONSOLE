@@ -8,6 +8,15 @@ import basicSsl from '@vitejs/plugin-basic-ssl'
 // Utilities
 import { defineConfig } from 'vite'
 import { fileURLToPath, URL } from 'node:url'
+import { execSync } from 'node:child_process'
+
+/** 构建期注入 App 版本: git describe (tag + 提交数 + 短哈希 + dirty), 失败回退 package.json.version */
+let __APP_VERSION__ = 'dev'
+try {
+  __APP_VERSION__ = execSync('git describe --tags --always --dirty', {
+    cwd: fileURLToPath(new URL('.', import.meta.url)),
+  }).toString().trim()
+} catch { /* 非 git 环境 (如 CI 导出包): 保持 dev, 由 App.vue 回退 package.json 版本 */ }
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -41,7 +50,7 @@ export default defineConfig({
       'unplugin-vue-router/data-loaders/basic',
     ],
   },
-  define: { 'process.env': {} },
+  define: { 'process.env': {}, __APP_VERSION__: JSON.stringify(__APP_VERSION__) },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('src', import.meta.url)),

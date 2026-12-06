@@ -16,7 +16,8 @@
       请先连接设备以查看传感器数据
     </v-alert>
 
-    <OutputCurvePanel v-if="serial.connected" />
+    <!-- 输出响应曲线已迁移至通道配置页每通道展开卡 (ChannelCurveCard) -->
+
     <CalWizard v-if="serial.connected" />
     <CalStepperGuide v-if="serial.connected" v-model="guideOpen" />
 
@@ -50,7 +51,6 @@ import { useCalibrationStore } from '@/stores/calibration'
 import { useNotice } from '@/composables/useNotice'
 import CalWizard from '@/components/calibration/CalWizard.vue'
 import CalStepperGuide from '@/components/calibration/CalStepperGuide.vue'
-import OutputCurvePanel from '@/components/calibration/OutputCurvePanel.vue'
 
 const serial = useSerialStore()
 const cal = useCalibrationStore()

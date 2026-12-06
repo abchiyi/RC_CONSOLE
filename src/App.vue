@@ -2,23 +2,63 @@
   <v-app>
     <AppBar @toggle-drawer="drawer = !drawer" />
 
-    <!-- 侧边导航 (未连接时无页面可去, 直接隐藏) -->
+
+    <!-- 侧边导航 (未连接时无页面可去, 直接隐藏); Vuetify 文档式分组可展开列表 -->
     <v-navigation-drawer v-if="serial.connected && !isSetup" v-model="drawer" width="240">
-      <v-list density="compact" nav>
-        <v-list-item prepend-icon="mdi-cog" title="通道配置" to="/config" />
-        <v-list-item prepend-icon="mdi-chip" title="传感器" to="/calibration" />
-        <v-list-item prepend-icon="mdi-antenna" title="ELRS" to="/elrs" />
-        <v-list-item prepend-icon="mdi-access-point-network" title="遥测" to="/telemetry" />
-        <v-list-item prepend-icon="mdi-gamepad-variant" title="手柄输出" to="/xbox" />
-        <v-list-item prepend-icon="mdi-monitor-dashboard" title="系统" to="/system" />
+      <!-- 连接控制器: 置顶醒目按钮 (断开连接) -->
+      <div class="pa-3 pb-1">
+        <v-btn
+          block
+          color="error"
+          variant="tonal"
+          size="small"
+          :prepend-icon="serial.isBluetooth ? 'mdi-bluetooth' : 'mdi-usb'"
+          @click="serial.disconnect()"
+        >
+          断开连接<template v-if="connectionName">（{{ connectionName }}）</template>
+        </v-btn>
+      </div>
+      <v-list v-model:opened="openedGroups" density="compact" nav>
+        <!-- 模型与链路 -->
+        <v-list-group value="model">
+          <template #activator="{ props }">
+            <v-list-item v-bind="props" prepend-icon="mdi-cog" title="模型与链路" />
+          </template>
+          <v-list-item title="通道配置" to="/config" />
+          <v-list-item title="ELRS" to="/elrs" />
+          <v-divider class="my-1 ms-6" />
+          <v-list-item title="遥测" to="/telemetry" />
+        </v-list-group>
+
+        <!-- 输入与输出 -->
+        <v-list-group value="io">
+          <template #activator="{ props }">
+            <v-list-item v-bind="props" prepend-icon="mdi-gamepad-variant" title="输入与输出" />
+          </template>
+          <v-list-item title="传感器 (校准)" to="/calibration" />
+          <v-divider class="my-1 ms-6" />
+          <v-list-item title="手柄输出" to="/xbox" />
+        </v-list-group>
+
+        <!-- 系统 (单项也用分组样式, 保持节奏一致) -->
+        <v-list-group value="system">
+          <template #activator="{ props }">
+            <v-list-item v-bind="props" prepend-icon="mdi-monitor-dashboard" title="系统" />
+          </template>
+          <v-list-item title="系统信息" to="/system" />
+        </v-list-group>
       </v-list>
 
       <template #append>
-        <div class="pa-4">
+        <div class="pa-4 pt-0">
           <v-divider class="mb-2" />
-
-          <div class="text-caption text-medium-emphasis">
-            {{ configStore.deviceInfo?.device ?? 'ESP_GamePad2RC' }} · {{ configStore.deviceInfo?.fw_version ?? '--' }}
+          <!-- 主题切换 (界面偏好); 仅图标, 不加文字标签 -->
+          <div class="d-flex align-center justify-center pa-1">
+            <ThemeModeToggle class="theme-toggle-inline" />
+          </div>
+          <!-- App 版本 (git describe 构建期注入, 非 git 回退 package.json) -->
+          <div class="app-version text-caption text-medium-emphasis text-center mt-1">
+            <span class="app-version-tag">{{ appVersion }}</span>
           </div>
         </div>
       </template>
@@ -49,9 +89,11 @@
 
       <v-spacer />
 
-      <!-- 全局默认操作: 从设备加载 (始终最右侧, 点击广播事件, 当前页面监听执行自己的加载逻辑) -->
+      <!-- 全局默认操作: 从设备加载 (始终最右侧, 点击广播事件, 当前页面监听执行自己的加载逻辑)。
+           通道配置页隐藏: 该页语义相同的「放弃未保存修改」在其页头工具栏 -->
       <div id="global-footer-right" class="global-footer-slot">
         <v-btn
+          v-if="route.path !== '/config'"
           class="footer-btn-secondary footer-reload-btn"
           :loading="reloading"
           prepend-icon="mdi-download"
@@ -73,21 +115,39 @@
   import { useRoute, useRouter } from 'vue-router'
   import { useTheme } from 'vuetify'
   import AppBar from '@/components/AppBar.vue'
+  import ThemeModeToggle from '@/components/ThemeModeToggle.vue'
   import ElrsFlashDialog from '@/components/elrs/ElrsFlashDialog.vue'
   import SysStatsIndicator from '@/components/SysStatsIndicator.vue'
   import { useCalibrationStore } from '@/stores/calibration'
-  import { useConfigStore } from '@/stores/config'
   import { resetAllStores } from '@/stores/resetAll'
   import { useSerialStore } from '@/stores/serial'
+  import { bleService } from '@/services/SerialService'
   import { useSysStatsStore } from '@/stores/sysStats'
   import { useThemeStore } from '@/stores/theme'
+  import { version as pkgVersion } from '../package.json'
+
+  /** 构建期由 vite.config define 注入 (git describe); 非 git 构建时回退 package.json.version */
+  declare const __APP_VERSION__: string
+  const appVersion = typeof __APP_VERSION__ === 'string' && __APP_VERSION__ !== 'dev'
+    ? __APP_VERSION__ : pkgVersion
 
   const router = useRouter()
   const route = useRoute()
   const drawer = ref(true)
+
+  /** 侧栏分组展开态: 默认展开当前路由所在分组 (Vuetify 文档式导航) */
+  const openedGroups = ref<string[]>([])
+  watch(() => route.path, p => {
+    // 切页时确保目标分组展开 (不主动折叠用户手动展开的其它分组)
+    const g = p.startsWith('/elrs') || p.startsWith('/telemetry') || p.startsWith('/config') ? 'model'
+      : p.startsWith('/calibration') || p.startsWith('/xbox') ? 'io' : 'system'
+    if (!openedGroups.value.includes(g)) openedGroups.value.push(g)
+  }, { immediate: true })
   const serial = useSerialStore()
-  const configStore = useConfigStore()
   const calStore = useCalibrationStore()
+  /** 断开连接项副标题: 蓝牙 → 设备名; 串口 → COM 口号 */
+  const connectionName = computed(() =>
+    serial.isBluetooth ? bleService.deviceName || '' : serial.lastPortPath || '')
   /** 底栏左槽系统状态指示器: 轮询启停由这里按连接状态托管 (store 内部防重复) */
   const sysStats = useSysStatsStore()
   /** 未校准强制向导页 (/setup): 全屏独占, 侧栏与底栏一并隐藏 */
@@ -193,6 +253,22 @@
   max-width: 1000px;
   margin: 0 auto;
   width: 100%;
+}
+
+/* ── 侧栏底部: 外观行 / 版本行 ── */
+.theme-toggle-inline {
+  width: auto;
+  gap: 2px;
+}
+/* 版本行: 等宽小字, 长版本号可断行不撑破侧栏 */
+.app-version {
+  font-size: 10px;
+  line-height: 1.4;
+  user-select: text;
+}
+.app-version-tag {
+  font-family: 'Cascadia Mono', 'Consolas', monospace;
+  word-break: break-all;
 }
 
 /* 强制向导页 (/setup): 全屏独占, 不再限宽 */

@@ -82,6 +82,13 @@ export interface ModelChannel {
   }>
   triggers: ChannelTrigger[]    // 通道触发规则列表 (最多 4 条)
   aux_source: string            // 辅助输入 (目前仅 'KNOB_EC11'), 与主输入源互斥, 全局唯一持有
+  // 通道级输出响应曲线 (固件通道 TLV tag 0x17): cubic-bezier 端点固定,
+  //   默认 {50,50,50,50}=线性; 缺省 = 关闭 (旧备份/旧固件兼容)
+  curve_enabled?: boolean
+  curve_x1?: number             // [0,100]
+  curve_y1?: number             // [0,100] (固件允许 -100, 前端 UI 限正向)
+  curve_x2?: number             // [0,100]
+  curve_y2?: number             // [0,100]
 }
 
 export interface ModelConfig {
@@ -91,6 +98,8 @@ export interface ModelConfig {
   curve_enabled: boolean
   // ELRS Model Match 模型 ID (0~63): 切到本槽时经 CRSF 命令帧下发给外接 TX 模块
   model_id: number
+  // 本槽位 AUX1 解锁上升沿时三轴姿态归零 (模型级, 固件 tag 0x14)
+  lock_zero_imu?: boolean
 }
 
 export interface AppConfig {
@@ -201,6 +210,7 @@ export const useConfigStore = defineStore('config', () => {
     channels: Map<number, ModelChannel>
     curveEnabled: boolean | null
     modelId: number | null
+    lockZeroImu: boolean | null
   } | null {
     if (!base) {
       const channels = new Map<number, ModelChannel>()
@@ -208,11 +218,15 @@ export const useConfigStore = defineStore('config', () => {
         const ch = data.channels[i]
         if (ch) channels.set(i, ch)
       }
-      return { name: data.name, channels, curveEnabled: data.curve_enabled, modelId: data.model_id ?? 0 }
+      return {
+        name: data.name, channels, curveEnabled: data.curve_enabled,
+        modelId: data.model_id ?? 0, lockZeroImu: data.lock_zero_imu ?? false,
+      }
     }
     const nameChanged = String(data.name) !== String(base.name)
     const curveChanged = !!data.curve_enabled !== !!base.curve_enabled
     const modelIdChanged = (data.model_id ?? 0) !== (base.model_id ?? 0)
+    const lockZeroChanged = (!!data.lock_zero_imu) !== (!!base.lock_zero_imu)
     const changed = new Map<number, ModelChannel>()
     for (let i = 0; i < 16; i++) {
       const a = data.channels[i]
@@ -220,12 +234,13 @@ export const useConfigStore = defineStore('config', () => {
       if (!a) continue
       if (!b || !bytesEqual(encodeChannelTlv(a), encodeChannelTlv(b))) changed.set(i, a)
     }
-    if (!nameChanged && !curveChanged && !modelIdChanged && changed.size === 0) return null
+    if (!nameChanged && !curveChanged && !modelIdChanged && !lockZeroChanged && changed.size === 0) return null
     return {
       name: nameChanged ? data.name : null,
       channels: changed,
       curveEnabled: curveChanged ? !!data.curve_enabled : null,
       modelId: modelIdChanged ? (data.model_id ?? 0) : null,
+      lockZeroImu: lockZeroChanged ? !!data.lock_zero_imu : null,
     }
   }
 
@@ -394,7 +409,7 @@ export const useConfigStore = defineStore('config', () => {
     const diff = diffModel(data, syncedModels.value[slot])
     if (!diff) return true
     // 分片写入 (FLAG_PARTIAL): 固件按现有 RAM 模型合并缺失字段
-    const tlv = encodeModelDiffTlv(diff.name, diff.channels, diff.curveEnabled, diff.modelId)
+    const tlv = encodeModelDiffTlv(diff.name, diff.channels, diff.curveEnabled, diff.modelId, diff.lockZeroImu)
     try {
       await writeModel(slot, tlv, MODEL_FLAG_PARTIAL)
       // 成功后更新 baseline, 作为下一次差分的基准

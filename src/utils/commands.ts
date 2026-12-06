@@ -609,6 +609,11 @@ const DEFAULT_CHANNEL: ModelChannel = {
   mix_items: [],
   triggers: [],
   aux_source: 'NONE',
+  curve_enabled: false,
+  curve_x1: 50,
+  curve_y1: 50,
+  curve_x2: 50,
+  curve_y2: 50,
 }
 
 /** 深拷贝默认通道: 避免多个回退通道共享 condition / mix_items / gears 引用而被互相串改 */
@@ -624,7 +629,7 @@ function defaultChannel(): ModelChannel {
   }
 }
 
-/** 模型对象 TLV：0x01 name, 0x02..0x11 通道 0..15, 0x12 curve_enabled
+/** 模型对象 TLV：0x01 name, 0x02..0x11 通道 0..15, 0x12 curve_enabled, 0x14 lock_zero_imu
  *  legacyMix=true 时按 V1 固件布局编码（0x0F 旧布局, 见 Legacy_Config_Import_Plan.md） */
 export function encodeModelTlv(model: ModelConfig, legacyMix = false): Uint8Array {
   const w = new Writer()
@@ -633,6 +638,9 @@ export function encodeModelTlv(model: ModelConfig, legacyMix = false): Uint8Arra
     w.tlv(0x12, new Writer().u8(model.curve_enabled ? 1 : 0).toBytes())
   }
   if (model.model_id !== undefined) w.tlv(0x13, new Writer().u8(model.model_id).toBytes())
+  if (model.lock_zero_imu !== undefined) {
+    w.tlv(0x14, new Writer().u8(model.lock_zero_imu ? 1 : 0).toBytes())
+  }
   const channels = model.channels ?? []
   for (let i = 0; i < 16 && i < channels.length; i++) {
     const ch = channels[i]
@@ -650,6 +658,7 @@ export function encodeModelDiffTlv(
   channels: Map<number, ModelChannel>,
   curveEnabled: boolean | null = null,
   modelId: number | null = null,
+  lockZeroImu: boolean | null = null,
 ): Uint8Array {
   const w = new Writer()
   // name 有变化就发送 (即使空串, 用于清空模型名)
@@ -658,6 +667,8 @@ export function encodeModelDiffTlv(
   if (curveEnabled !== null) w.tlv(0x12, new Writer().u8(curveEnabled ? 1 : 0).toBytes())
   // 模型 ID 有变化才发送
   if (modelId !== null) w.tlv(0x13, new Writer().u8(modelId).toBytes())
+  // AUX1 解锁三轴归零开关有变化才发送
+  if (lockZeroImu !== null) w.tlv(0x14, new Writer().u8(lockZeroImu ? 1 : 0).toBytes())
   for (const [idx, ch] of channels) {
     if (idx >= 0 && idx < 16) w.tlv(0x02 + idx, encodeChannelTlv(ch))
   }
@@ -715,6 +726,14 @@ export function encodeChannelTlv(ch: ModelChannel, legacyMix = false): Uint8Arra
     // 0x16 default_value 是 V2 新增 tag, V1 固件不认识 → V1 布局下跳过
     w.tlv(0x16, new Writer().u16(ch.default_value).toBytes())
   }
+  if (ch.curve_enabled !== undefined && !legacyMix) {
+    // 0x17 通道级输出响应曲线: en + 控制点; V1 布局下跳过
+    w.tlv(0x17, new Writer()
+      .u8(ch.curve_enabled ? 1 : 0)
+      .i8(ch.curve_x1 ?? 50).i8(ch.curve_y1 ?? 50)
+      .i8(ch.curve_x2 ?? 50).i8(ch.curve_y2 ?? 50)
+      .toBytes())
+  }
   if (ch.triggers?.length) {
     const items = ch.triggers.slice(0, 5)
     const t = new Writer().u8(items.length)
@@ -728,7 +747,7 @@ export function encodeChannelTlv(ch: ModelChannel, legacyMix = false): Uint8Arra
 }
 
 export function decodeModelTlv(data: Uint8Array, legacyMix = false): ModelConfig {
-  const model: ModelConfig = { name: '', channels: [], curve_enabled: true, model_id: 0 }
+  const model: ModelConfig = { name: '', channels: [], curve_enabled: true, model_id: 0, lock_zero_imu: false }
   for (const { tag, value } of parseTlvList(data)) {
     if (tag === 0x01) {
       // 防御: name 字段数据异常(如长度越界)时降级为空名, 不让整个响应丢失
@@ -741,6 +760,8 @@ export function decodeModelTlv(data: Uint8Array, legacyMix = false): ModelConfig
       model.curve_enabled = !!new Reader(value).u8()
     } else if (tag === 0x13) {
       model.model_id = new Reader(value).u8()
+    } else if (tag === 0x14) {
+      model.lock_zero_imu = !!new Reader(value).u8()
     } else if (tag >= 0x02 && tag <= 0x11) {
       const idx = tag - 0x02
       if (idx < 16) {
@@ -812,6 +833,15 @@ function decodeChannelTlv(value: Uint8Array, legacyMix = false): ModelChannel {
       case 0x14: ch.lock_reset_input = !!r.u8(); break
       case 0x15: ch.aux_source = sourceFromId(r.u8()); break
       case 0x16: ch.default_value = r.u16(); break
+      case 0x17: {
+        // 通道级输出响应曲线: en + x1,y1,x2,y2 (i8)
+        ch.curve_enabled = !!r.u8()
+        ch.curve_x1 = r.i8()
+        ch.curve_y1 = r.i8()
+        ch.curve_x2 = r.i8()
+        ch.curve_y2 = r.i8()
+        break
+      }
       case 0x13: {
         const cnt = Math.min(r.u8(), 5)
         ch.triggers = []
