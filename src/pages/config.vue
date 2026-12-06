@@ -58,9 +58,11 @@
 
     <!-- 底栏操作按钮: Teleport 到全局底栏右侧槽 (App.vue), 显示由全局容器统一控制; 模型分页在页面头部 -->
     <Teleport to="#global-footer-right">
-      <!-- 放弃未保存修改: 替换全局「从设备加载」位置, 语义相同 (设备丢弃 RAM 改动 + 按 NVS 重载) -->
+      <!-- 放弃未保存修改: 替换全局「从设备加载」位置, 语义相同 (设备丢弃 RAM 改动 + 按 NVS 重载)。
+           可用态与「保存到设备」一致 = cfgDirty (有未落 NVS 的设备 RAM 改动):
+           不能用面板 isDirty —— 看门狗重同步会刷新面板快照使其归零, 但 RAM 改动仍未落盘 -->
       <v-btn class="btn-secondary me-2" prepend-icon="mdi-backup-restore" size="small"
-        :disabled="!activePanelDirty || license.restricted" @click="onGlobalReload">
+        :disabled="!configStore.cfgDirty || license.restricted" @click="onGlobalReload">
         <span class="btn-text">放弃修改</span>
       </v-btn>
       <v-btn v-if="configStore.config" class="btn-primary" prepend-icon="mdi-content-save" size="small"

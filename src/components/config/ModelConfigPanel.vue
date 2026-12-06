@@ -238,7 +238,8 @@
                 <v-sheet v-if="isAnalogLikeSource(ch.source) || isKnobEc11Source(ch.source)" rounded="lg"
                   class="pa-3 mb-3" :class="{ 'aux-active': ch.aux_source === 'KNOB_EC11' }">
                   <div class="param-group">
-                    <span class="text-caption font-weight-bold">&#127921; 辅助输入 (旋钮)</span>
+                    <span class="text-caption font-weight-bold">
+                      <v-icon size="16" class="me-1">mdi-knob</v-icon>辅助输入 (旋钮)</span>
                     <v-select v-if="isAnalogLikeSource(ch.source)" v-model="ch.aux_source"
                       :items="auxSourceOptions" density="compact" hide-details variant="outlined"
                       style="max-width:150px" @update:model-value="(val: string) => onAuxChange(idx, val)" />
@@ -972,7 +973,8 @@ const isDirty = computed(() =>
 function syncEditFromStore(): void {
   syncing = true
   editChannels.length = 0
-  expandedIdx.value = null
+  // 注意: 不重置 expandedIdx —— 看门狗周期重同步会走这里, 重置会把用户展开的通道详情折叠;
+  // 展开态随索引保留 (按 idx 复用), 切到别的槽位由各 panel 实例自身的 expandedIdx 隔离
   const src = configStore.config?.models?.[props.slotIndex]?.channels
   if (src) {
     for (const ch of src) {
