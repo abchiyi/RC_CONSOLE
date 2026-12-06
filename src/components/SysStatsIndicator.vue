@@ -1,27 +1,23 @@
 <template>
   <!--
     底栏左槽常驻的系统状态指示器: CPU (双核) 与内存统一为「icon + 绿色进度条」。
-    icon 采用白色 glyph + 琥珀色圆底 (品牌色, 深浅主题下均清晰 —— 纯白 glyph
-    在浅色底上会隐形, 必须配深色底); 告警态圆底转红/橙, 白色 glyph 不变。
+    icon 无衬底, 颜色跟随主题前景色 (on-surface): 深色模式呈白色、浅色模式
+    自动转深色, 两边都清晰; 告警态转红。
     数据源: useSysStatsStore (2s 轮询, 轮询启停由 App.vue 按连接状态托管)。
   -->
   <div class="sys-indicator">
     <!-- 未就绪 / 未连接: 灰占位, 避免布局跳动 -->
     <template v-if="!sysStats.ready || !sysStats.stats">
-      <v-avatar :size="22" class="sys-avatar sys-idle-avatar">
-        <v-icon size="15">mdi-cpu-32-bit</v-icon>
-      </v-avatar>
+      <v-icon :size="20" class="sys-idle-icon">mdi-cpu-32-bit</v-icon>
       <span class="sys-label text-medium-emphasis">--</span>
     </template>
 
     <template v-else>
-      <!-- CPU: 白色 cpu icon (琥珀底) + 每核心一行 (C0/C1 标签 + 各自绿条) -->
+      <!-- CPU: cpu icon (主题前景色) + 每核心一行 (C0/C1 标签 + 各自绿条) -->
       <v-tooltip location="top">
         <template #activator="{ props }">
           <div v-bind="props" class="sys-item">
-            <v-avatar :size="22" :color="cpuAvatarColor" class="sys-avatar">
-              <v-icon size="15" color="white">mdi-cpu-32-bit</v-icon>
-            </v-avatar>
+            <v-icon :size="20" :color="cpuIconColor">mdi-cpu-32-bit</v-icon>
             <div class="sys-bars">
               <div v-for="(cpu, i) in sysStats.stats.cpu" :key="i" class="sys-bar-row">
                 <span class="sys-core-tag">C{{ i }}</span>
@@ -39,13 +35,11 @@
         <div v-for="(cpu, i) in sysStats.stats.cpu" :key="i">CPU{{ i }}: {{ cpu }}%</div>
       </v-tooltip>
 
-      <!-- 内存: 白色 memory icon (琥珀底) + 已用堆绿条 + 辅助文本 -->
+      <!-- 内存: memory icon (主题前景色) + 已用堆绿条 + 辅助文本 -->
       <v-tooltip location="top">
         <template #activator="{ props }">
           <div v-bind="props" class="sys-item">
-            <v-avatar :size="22" :color="memAvatarColor" class="sys-avatar">
-              <v-icon size="15" color="white">mdi-memory</v-icon>
-            </v-avatar>
+            <v-icon :size="20" :color="memIconColor">mdi-memory</v-icon>
             <v-progress-linear
               v-if="memTotalKB"
               :model-value="memRatio"
@@ -81,11 +75,11 @@
     return Math.round(cpus.reduce((a, b) => a + b, 0) / cpus.length)
   })
 
-  /** CPU 圆底告警色: 任一核 >80 红 / 平均 >50 橙 / 平时琥珀品牌色 */
-  const cpuAvatarColor = computed(() => {
+  /** CPU icon 告警色: 任一核 >80 红 / 平均 >50 橙 / 平时主题前景色 */
+  const cpuIconColor = computed(() => {
     const cpus = sysStats.stats?.cpu ?? []
     if (cpus.some(v => v > 80)) return 'error'
-    return cpuAvg.value > 50 ? 'warning' : 'primary'
+    return cpuAvg.value > 50 ? 'warning' : undefined
   })
 
   /** heap 总量 (KB); 旧固件未上报时为 null → 不渲染进度条 */
@@ -102,10 +96,10 @@
     return Math.min(100, Math.max(0, (used / s.total_heap) * 100))
   })
 
-  /** 内存圆底告警色: 空闲堆 <24KB (低堆告警阈值) 红 / 平时琥珀品牌色 */
-  const memAvatarColor = computed(() => {
+  /** 内存 icon 告警色: 空闲堆 <24KB (低堆告警阈值) 红 / 平时主题前景色 */
+  const memIconColor = computed(() => {
     const free = sysStats.stats?.free_heap ?? 0
-    return free < 24 * 1024 ? 'error' : 'primary'
+    return free < 24 * 1024 ? 'error' : undefined
   })
 
   /** 辅助文本: "60.7/265K" (总量未知时退化为 "60.7K") */
@@ -127,13 +121,9 @@
   gap: 6px;
 }
 
-/* icon 圆底: 白色 glyph 的承载面, 深浅主题下均清晰 */
-.sys-avatar {
-  flex: none;
-}
-
-.sys-idle-avatar {
-  background: rgba(var(--v-theme-on-surface), 0.15);
+/* 未就绪占位 icon */
+.sys-idle-icon {
+  color: rgba(var(--v-theme-on-surface), 0.3);
 }
 
 /* CPU 双核条: 上下堆叠, 每行 = C 标签 + 各自绿条 (统一 6px 高) */
