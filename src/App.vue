@@ -40,8 +40,12 @@
       elevation="0"
       location="bottom"
     >
-      <!-- 左槽: 仅承载各页 Teleport 进来的按钮 (如传感器页的「校准」); 常驻按钮已迁至对应页面 -->
-      <div id="global-footer-left" class="global-footer-slot" />
+      <!-- 左槽: 系统状态指示器 (CPU0/1 + 内存, 左对齐常驻) + 各页 Teleport 进来的按钮 (如传感器页的「校准」) -->
+      <div id="global-footer-left" class="global-footer-slot">
+        <SysStatsIndicator />
+      </div>
+
+      <span class="footer-divider" />
 
       <v-spacer />
 
@@ -70,10 +74,12 @@
   import { useTheme } from 'vuetify'
   import AppBar from '@/components/AppBar.vue'
   import ElrsFlashDialog from '@/components/elrs/ElrsFlashDialog.vue'
+  import SysStatsIndicator from '@/components/SysStatsIndicator.vue'
   import { useCalibrationStore } from '@/stores/calibration'
   import { useConfigStore } from '@/stores/config'
   import { resetAllStores } from '@/stores/resetAll'
   import { useSerialStore } from '@/stores/serial'
+  import { useSysStatsStore } from '@/stores/sysStats'
   import { useThemeStore } from '@/stores/theme'
 
   const router = useRouter()
@@ -82,6 +88,8 @@
   const serial = useSerialStore()
   const configStore = useConfigStore()
   const calStore = useCalibrationStore()
+  /** 底栏左槽系统状态指示器: 轮询启停由这里按连接状态托管 (store 内部防重复) */
+  const sysStats = useSysStatsStore()
   /** 未校准强制向导页 (/setup): 全屏独占, 侧栏与底栏一并隐藏 */
   const isSetup = computed(() => route.path === '/setup')
   /** 模块固件烧录对话框开关 (入口: ELRS 页「模块固件升级」卡片; 对话框挂全局 → 烧录中切页不中断) */
@@ -139,6 +147,7 @@
    */
   watch(() => serial.connected, async (connected, prev) => {
     if (connected) {
+      sysStats.startPolling() // 底栏指示器轮询 (store 内部防重复, 与系统页共存安全)
       if (route.path === '/disconnected') await router.replace(lastPath ?? '/config')
       return
     }
@@ -148,7 +157,7 @@
     onReloadDone()
     await router.replace('/disconnected')
     await nextTick()
-    resetAllStores()
+    resetAllStores() // 内含 sysStats.reset(): 停轮询 + 清差分基准
   })
 
   /**
@@ -206,6 +215,15 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* 左槽: 系统状态指示器与 Teleport 内容之间的竖分隔线 */
+.footer-divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: rgba(var(--v-theme-on-surface), 0.12);
+  flex: none;
 }
 
 /* 投递进来的按钮统一胶囊圆角 */

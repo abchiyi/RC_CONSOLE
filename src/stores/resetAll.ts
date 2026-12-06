@@ -15,6 +15,7 @@ import { useConfigStore } from './config'
 import { useLinkStatsStore } from './linkStats'
 import { usePowerStore } from './power'
 import { releaseAllStreams } from './stream'
+import { useSysStatsStore } from './sysStats'
 import { useTelemetryStore } from './telemetry'
 import { useXboxStore } from './xbox'
 
@@ -25,6 +26,7 @@ export function resetAllStores (): void {
   telemetry.clear()
 
   useLinkStatsStore().reset()
+  useSysStatsStore().reset() // 底栏指示器 + 系统页共用: 停轮询 + 清差分基准
   useCalibrationStore().reset()
   useConfigStore().reset()
   usePowerStore().reset()

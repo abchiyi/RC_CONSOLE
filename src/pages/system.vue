@@ -1359,7 +1359,8 @@ onMounted(() => {
 
   onUnmounted(() => {
     stopPoll()
-    sysStats.stopPolling()
+    // 不再 stopPolling(): 底栏 SysStatsIndicator 常驻托管全局轮询,
+    // 离开本页也要保持 (App.vue 按连接状态启停, 断连由 resetAllStores 清)
   if (tickTimer) { clearInterval(tickTimer); tickTimer = null }
   window.removeEventListener('app:reload-from-device', onGlobalReload)
 })
