@@ -71,6 +71,19 @@
       </div>
     </v-main>
 
+    <!-- 全局返回顶部: 滚动超过一屏后淡入, 点按滚回顶部 (fixed 定位, 避开底栏); 外层 Transition 淡入淡出 -->
+    <Transition name="back-top-fade">
+      <v-fab
+        v-if="serial.connected && !isSetup && showBackTop"
+        key="back-top"
+        icon="mdi-arrow-up"
+        color="primary"
+        size="small"
+        class="back-top-fab"
+        @click="scrollTop"
+      />
+    </Transition>
+
     <!-- 全局底栏: 左状态右操作双槽, 容器常驻 DOM (Teleport 目标), 未连接时隐藏 -->
     <v-app-bar
       v-show="serial.connected && !isSetup"
@@ -148,6 +161,27 @@
   /** 断开连接项副标题: 蓝牙 → 设备名; 串口 → COM 口号 */
   const connectionName = computed(() =>
     serial.isBluetooth ? bleService.deviceName || '' : serial.lastPortPath || '')
+
+  // ---- 全局返回顶部: 滚动容器可能是 window 或 .v-main (取决于布局/页面), 两者都挂监听,
+  //      读取/滚动时用当前真正有滚动的那个, 超过 0.8 屏高显示 ----
+  const showBackTop = ref(false)
+  const curScrollY = () => {
+    const main = document.querySelector('.v-main') as HTMLElement | null
+    return main && main.scrollHeight > main.clientHeight ? main.scrollTop : window.scrollY
+  }
+  function onScroll(): void {
+    showBackTop.value = curScrollY() > window.innerHeight * 0.8
+  }
+  function scrollTop(): void {
+    const main = document.querySelector('.v-main') as HTMLElement | null
+    const target = main && main.scrollHeight > main.clientHeight ? main : window
+    target.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+  onMounted(() => {
+    window.addEventListener('scroll', onScroll, { passive: true })
+    ;(document.querySelector('.v-main') as HTMLElement | null)
+      ?.addEventListener('scroll', onScroll, { passive: true })
+  })
   /** 底栏左槽系统状态指示器: 轮询启停由这里按连接状态托管 (store 内部防重复) */
   const sysStats = useSysStatsStore()
   /** 未校准强制向导页 (/setup): 全屏独占, 侧栏与底栏一并隐藏 */
@@ -244,6 +278,7 @@
   onUnmounted(() => {
     window.removeEventListener('app:reload-done', onReloadDone)
     window.removeEventListener('app:flash-elrs', onFlashElrs)
+    window.removeEventListener('scroll', onScroll)
   })
 </script>
 
@@ -259,6 +294,23 @@
 .theme-toggle-inline {
   width: auto;
   gap: 2px;
+}
+/* 返回顶部悬浮: 不参与 Vuetify layout (app 模式在 v-main 外会被折叠隐藏), 直接 fixed 定位 */
+.back-top-fab {
+  position: fixed;
+  right: 28px;
+  bottom: 88px;
+  z-index: 1000;
+}
+/* 淡入淡出: Vue Transition (opacity + 轻微上浮) */
+.back-top-fade-enter-active,
+.back-top-fade-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.back-top-fade-enter-from,
+.back-top-fade-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
 }
 /* 版本行: 等宽小字, 长版本号可断行不撑破侧栏 */
 .app-version {
