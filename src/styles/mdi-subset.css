@@ -49,6 +49,7 @@
 .mdi-cog:before { content: "\F0493"; }
 .mdi-content-copy:before { content: "\F018F"; }
 .mdi-content-save:before { content: "\F0193"; }
+.mdi-cpu-64-bit:before { content: "\F0EE0"; }
 .mdi-crosshairs-gps:before { content: "\F01A4"; }
 .mdi-delete-alert:before { content: "\F10A5"; }
 .mdi-delete-outline:before { content: "\F09E7"; }
@@ -65,6 +66,7 @@
 .mdi-hand-back-right:before { content: "\F0E47"; }
 .mdi-heart-outline:before { content: "\F02D5"; }
 .mdi-help-circle:before { content: "\F02D7"; }
+.mdi-identifier:before { content: "\F0EFE"; }
 .mdi-information:before { content: "\F02FC"; }
 .mdi-information-outline:before { content: "\F02FD"; }
 .mdi-key-outline:before { content: "\F0DD6"; }
@@ -75,6 +77,7 @@
 .mdi-lock-check:before { content: "\F139A"; }
 .mdi-lock-outline:before { content: "\F0341"; }
 .mdi-map-marker:before { content: "\F034E"; }
+.mdi-memory:before { content: "\F035B"; }
 .mdi-menu:before { content: "\F035C"; }
 .mdi-menu-down:before { content: "\F035D"; }
 .mdi-minus:before { content: "\F0374"; }
@@ -93,6 +96,7 @@
 .mdi-shimmer:before { content: "\F1545"; }
 .mdi-speedometer:before { content: "\F04C5"; }
 .mdi-swap-horizontal:before { content: "\F04E1"; }
+.mdi-tag-text-outline:before { content: "\F04FD"; }
 .mdi-timer-cog:before { content: "\F1925"; }
 .mdi-timer-outline:before { content: "\F051B"; }
 .mdi-timer-play-outline:before { content: "\F1AE1"; }
