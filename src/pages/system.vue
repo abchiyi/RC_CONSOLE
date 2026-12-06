@@ -19,41 +19,7 @@
     </v-alert>
 
     <div v-if="serial.connected" class="sys-root">
-      <!-- 设备状态卡片: 双核 CPU 占用 + 堆内存 (2s 轮询) -->
-      <v-card rounded="lg" variant="outlined" elevation="0" class="cal-card my-2">
-        <v-card-item class="pb-0">
-          <template #prepend>
-            <v-avatar color="primary" size="36" class="cal-avatar">
-              <v-icon color="white" size="20">mdi-cpu-64-bit</v-icon>
-            </v-avatar>
-          </template>
-          <v-card-title>设备状态</v-card-title>
-          <v-card-subtitle>核心占用与内存 (2 秒轮询)</v-card-subtitle>
-        </v-card-item>
-        <v-card-text class="pt-2 pb-3">
-          <template v-if="sysStats.ready && sysStats.stats">
-            <div v-for="(cpu, i) in sysStats.stats.cpu" :key="i" class="d-flex align-center mb-1">
-              <span class="text-body-2 mr-3" style="width: 52px">核心 {{ i }}</span>
-              <v-progress-linear :model-value="cpu" color="primary" height="8" rounded class="flex-grow-1" />
-              <span class="text-body-2 ml-3" style="width: 44px; text-align: right">{{ cpu }}%</span>
-            </div>
-            <v-divider class="my-2" />
-            <div class="d-flex justify-space-between text-body-2">
-              <span>空闲堆</span>
-              <span>{{ heapKB?.free }} KB</span>
-            </div>
-            <div class="d-flex justify-space-between text-body-2">
-              <span>最大连续块</span>
-              <span>{{ heapKB?.largest }} KB</span>
-            </div>
-            <div class="d-flex justify-space-between text-body-2">
-              <span>历史最低</span>
-              <span class="text-error">{{ heapKB?.min }} KB</span>
-            </div>
-          </template>
-          <div v-else class="text-body-2 text-medium-emphasis">等待设备状态数据…</div>
-        </v-card-text>
-      </v-card>
+      <!-- 设备状态 (CPU/内存) 已迁至全局底栏左槽 SysStatsIndicator 常驻展示 -->
 
       <!-- 关于系统卡片: 设备信息 + 主控固件升级入口 (置顶) -->
       <v-card rounded="lg" variant="outlined" elevation="0" class="cal-card my-2">
@@ -694,7 +660,6 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSerialStore } from '@/stores/serial'
 import { usePowerStore } from '@/stores/power'
-import { useSysStatsStore } from '@/stores/sysStats'
 import { useConfigStore } from '@/stores/config'
 import { useNotice } from '@/composables/useNotice'
 import { serialService } from '@/services/SerialService'
@@ -707,8 +672,6 @@ import { useLicenseStore } from '@/stores/license'
 
 const serial = useSerialStore()
 const power = usePowerStore()
-  const sysStats = useSysStatsStore()
-  const heapKB = computed(() => sysStats.heapKB)
   const configStore = useConfigStore()
 const fwRelease = useFirmwareReleaseStore()
 const license = useLicenseStore()
@@ -1348,13 +1311,6 @@ onMounted(() => {
   if (serial.connected) enterPage()
   window.addEventListener('app:reload-from-device', onGlobalReload)
   tickTimer = setInterval(() => { tick.value++ }, 1000)
-  sysStats.startPolling()
-  })
-
-// 连接状态变化: 断开清状态并停轮询, 重连重新轮询
-  watch(() => serial.connected, (c) => {
-    if (c) sysStats.startPolling()
-    else sysStats.reset()
   })
 
   onUnmounted(() => {
