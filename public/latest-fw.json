@@ -1,6 +1,22 @@
 {
-  "fw_version": "3.4.0",
-  "commit": "ce921efc",
-  "released_at": "2026-12-07",
-  "notes": "revert(config): 撤销 release defaults 钉死 pro —— 档位仍由 build.ps1 -Tier 控制"
+    "fw_version":  "3.4.0",
+    "commit":  "ce921efc",
+    "released_at":  "2026-12-07",
+    "notes":  [
+                  "【IMU / 姿态】",
+                  "- 优化姿态解算逻辑",
+                  "",
+                  "【通道 / 配置】",
+                  "- 输出响应曲线迁移至通道级配置",
+                  "- NONE 通道支持默认输出值",
+                  "- 旧配置备份/导入兼容旧数据布局，升级不丢配置",
+                  "",
+                  "【内存优化】",
+                  "- 模型配置改为运行时惰性加载",
+                  "- NimBLE 缓冲池压缩",
+                  "",
+                  "【ELRS】",
+                  "- RADIO_ID 时序帧相位锁定，消除时序抖动",
+                  ""
+              ]
 }
