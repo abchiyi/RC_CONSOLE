@@ -105,7 +105,7 @@
             icon="mdi-update" variant="tonal">
             当前固件 {{ configStore.deviceInfo?.fw_version }} 低于最新版本
             {{ fwRelease.latest?.fw_version }}，建议升级。
-            <span v-if="fwRelease.latest?.notes" class="d-block mt-1 text-caption">
+            <span v-if="fwRelease.latest?.notes" class="d-block mt-1 text-caption fw-notes">
               {{ fwRelease.latest.notes }}
             </span>
           </v-alert>
@@ -619,7 +619,7 @@
         <v-card-text class="pt-3">
           设备当前固件 <code>{{ configStore.deviceInfo?.fw_version ?? '--' }}</code>，最新版本
           <code>{{ fwRelease.latest.fw_version }}</code>，建议升级。
-          <div v-if="fwRelease.latest.notes" class="text-caption mt-2">
+          <div v-if="fwRelease.latest.notes" class="text-caption mt-2 fw-notes">
             {{ fwRelease.latest.notes }}
           </div>
           <div v-if="fwRelease.latest.released_at" class="text-caption mt-1">
@@ -1420,6 +1420,12 @@ onMounted(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ── 固件发布说明: 保留 notes 中的换行符 ── */
+.fw-notes {
+  white-space: pre-line;
+  line-height: 1.5;
 }
 
 /* ── 长文本项: 独占整行并允许折行, 避免被省略号截断 ── */
