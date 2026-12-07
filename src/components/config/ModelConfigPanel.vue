@@ -42,6 +42,20 @@
       <div class="text-caption text-medium-emphasis mt-1">
         切到此槽位时下发给 ELRS 高频头 (0~63)，配合接收机 Model Match 编号使用；默认 0。
       </div>
+
+      <v-divider class="my-3" />
+
+      <div class="param-group">
+        <span class="text-caption font-weight-bold">
+          <v-icon size="16" class="me-1">mdi-swap-horizontal</v-icon>
+          单槽配置导出导入</span>
+        <span class="d-flex ga-2">
+          <v-btn size="small" rounded="lg" variant="tonal" color="primary"
+            prepend-icon="mdi-import" @click="importModelChannels">导入</v-btn>
+          <v-btn size="small" rounded="lg" variant="tonal" color="primary"
+            prepend-icon="mdi-export" @click="exportModelChannels">导出</v-btn>
+        </span>
+      </div>
     </v-sheet>
 
     <!-- 通道卡片列表 -->
@@ -445,6 +459,7 @@ import { CHANNEL_LINK_ONLY } from '@/utils/debugFlags'
 import {
   channelDisplayName, channelNumberLabel, channelPrimaryName, LOCK_CHANNEL_INDEX,
 } from '@/utils/channelName'
+import { openTextFile, saveTextFile } from '@/utils/fileDialog'
 
 const props = defineProps<{ slotIndex: number }>()
 
@@ -1058,6 +1073,183 @@ watch(() => configStore.config?.models?.[props.slotIndex], (m) => {
 
 defineExpose({ resyncFromStore, saveCurrentModel, isDirty })
 
+// 将 μs 编辑副本转回 CRSF raw 通道对象 (保存 / 按通道导出共用同一序列化)
+function channelToRaw (ch: ModelChannel, idx: number): Record<string, any> {
+  const { condition, gears, ...rest } = ch
+  const condRaw = {
+    ...condition,
+    low: usToRaw(condition.low),
+    high: usToRaw(condition.high),
+    value: usToRaw(condition.value),
+  }
+  return {
+    ...rest,
+    condition: condRaw,
+    output_min: usToRaw(ch.output_min),
+    output_max: usToRaw(ch.output_max),
+    output_center: usToRaw(ch.output_center),
+    gears: Array.from({ length: GEAR_COUNT }, (_, g) => ({
+      trigger: gears?.[g]?.trigger ?? 'NONE',
+      value: usToRaw(gears?.[g]?.value ?? 1500),
+    })),
+    cond_enabled: condition.enabled,
+    cond_src: condition.source_channel,
+    cond_low: condRaw.low,
+    cond_high: condRaw.high,
+    cond_switch: condition.switch_source,
+    cond_val: condRaw.value,
+    cond_alt: condition.alt_source,
+    lock_enabled: idx === LOCK_CHANNEL_INDEX ? false : ch.lock_enabled,
+    lock_value: usToRaw(ch.lock_value),
+    lock_reset_input: idx === LOCK_CHANNEL_INDEX ? false : !!ch.lock_reset_input,
+    aux_source: ch.aux_source ?? 'NONE',
+    ec11_step: ch.ec11_step ?? 50,
+    default_value: ch.default_value ? usToRaw(ch.default_value) : 0,
+    mix_items: ch.mix_items?.map(mi => ({ src: mi.src, w: mi.w, reverse: mi.reverse })) ?? [],
+    triggers: ch.triggers?.slice(0, TRIGGER_COUNT).map(t => ({
+      low: usToRaw(t.low),
+      high: usToRaw(t.high),
+      action: t.action ?? 'NONE',
+      param: t.param ?? 0,
+      enabled: t.enabled !== false,
+    })) ?? [],
+  }
+}
+
+// ── 按槽位导出 / 导入通道配置 ──
+//   纯上位机能力: 导出 = 本槽位全部通道经 channelToRaw 序列化为一个 JSON 文件;
+//   导入 = 文件内容反向转回 μs 副本覆盖本槽位通道, 经防抖自动写回设备内存
+//   (只写 RAM 未落 NVS, 需用户点「保存到设备」固化)。
+const CHANNELS_EXPORT_FORMAT = 'gp2rc-channels'
+const CHANNELS_EXPORT_VERSION = 1
+
+// 文件 raw 通道对象 → μs 编辑副本 (字段映射与 syncEditFromStore 一致, 缺字段走默认值)
+function channelFromRaw (raw: Record<string, any>): ModelChannel {
+  return {
+    source: typeof raw.source === 'string' ? raw.source : 'NONE',
+    gears: Array.from({ length: GEAR_COUNT }, (_, g) => ({
+      trigger: raw.gears?.[g]?.trigger ?? 'NONE',
+      value: rawToUs(raw.gears?.[g]?.value ?? 186),
+    })),
+    input_min: Number(raw.input_min ?? 0),
+    input_center: Number(raw.input_center ?? 0),
+    input_max: Number(raw.input_max ?? 0),
+    output_min: rawToUs(raw.output_min ?? 172),
+    output_max: rawToUs(raw.output_max ?? 992),
+    output_center: rawToUs(raw.output_center ?? 992),
+    deadzone: Number(raw.deadzone ?? 0),
+    ec11_step: Number(raw.ec11_step ?? 50),
+    reverse: !!raw.reverse,
+    condition: {
+      enabled: !!raw.cond_enabled,
+      source_channel: Number(raw.cond_src ?? 0),
+      low: rawToUs(raw.cond_low ?? 1000),
+      high: rawToUs(raw.cond_high ?? 2000),
+      switch_source: !!raw.cond_switch,
+      value: rawToUs(raw.cond_val ?? 991),
+      alt_source: raw.cond_alt ?? 'NONE',
+    },
+    lock_enabled: !!raw.lock_enabled,
+    lock_value: rawToUs(raw.lock_value ?? 991),
+    lock_reset_input: !!raw.lock_reset_input,
+    aux_source: raw.aux_source ?? 'NONE',
+    curve_enabled: !!raw.curve_enabled,
+    curve_x1: Number(raw.curve_x1 ?? 50),
+    curve_y1: Number(raw.curve_y1 ?? 50),
+    curve_x2: Number(raw.curve_x2 ?? 50),
+    curve_y2: Number(raw.curve_y2 ?? 50),
+    default_value: raw.default_value ? rawToUs(raw.default_value) : 0,
+    mix_items: Array.isArray(raw.mix_items) ? raw.mix_items.map((mi: any) => ({
+      src: mi?.src ?? 'NONE',
+      w: Number(mi?.w ?? 0),
+      reverse: !!mi?.reverse,
+    })) : [],
+    triggers: Array.isArray(raw.triggers) ? raw.triggers.slice(0, TRIGGER_COUNT).map((t: any) => ({
+      low: rawToUs(t?.low ?? 186),
+      high: rawToUs(t?.high ?? 1796),
+      action: t?.action ?? 'NONE',
+      param: Number(t?.param ?? 0),
+      enabled: t?.enabled === undefined ? true : !!t.enabled,
+    })) : [],
+  } as ModelChannel
+}
+
+/** 导出本槽位全部通道配置为 JSON 文件 */
+async function exportModelChannels (): Promise<void> {
+  if (editChannels.length === 0) {
+    notify('当前槽位通道数据尚未加载，请稍后重试', 'warning')
+    return
+  }
+  try {
+    const slot = props.slotIndex
+    const modelLabel = modelEdit.name || `M${slot + 1}`
+    const payload = {
+      format: CHANNELS_EXPORT_FORMAT,
+      version: CHANNELS_EXPORT_VERSION,
+      slot_index: slot,
+      model_name: modelLabel,
+      channels: editChannels.map((ch, idx) => channelToRaw(ch, idx)),
+    }
+    // 文件名: 模型名 (无名称回退槽号), 清理文件系统非法字符
+    const base = modelLabel.replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 31) || `M${slot + 1}`
+    const name = `${base}_channels.json`
+    const ok = await saveTextFile(name, JSON.stringify(payload, null, 2))
+    notify(ok ? `已导出槽位 ${modelLabel} 的通道配置 (${name})` : '导出已取消', ok ? 'success' : 'warning')
+  } catch (e) {
+    notify(`导出失败: ${(e as Error).message || '未知错误'}`, 'error')
+  }
+}
+
+/** 从 JSON 文件导入并覆盖本槽位全部通道配置 */
+async function importModelChannels (): Promise<void> {
+  if (editChannels.length === 0) {
+    notify('当前槽位通道数据尚未加载，请稍后重试', 'warning')
+    return
+  }
+  const file = await openTextFile()
+  if (!file) return // 用户取消
+  let obj: Record<string, any>
+  try {
+    obj = JSON.parse(file.text)
+  } catch {
+    notify('文件解析失败：不是有效的 JSON', 'error')
+    return
+  }
+  if (obj?.format !== CHANNELS_EXPORT_FORMAT || Number(obj.version) !== CHANNELS_EXPORT_VERSION
+    || !Array.isArray(obj.channels)) {
+    notify('不是有效的通道配置文件', 'error')
+    return
+  }
+  const list = obj.channels as Record<string, any>[]
+  if (list.length === 0) {
+    notify('文件中不含通道数据', 'error')
+    return
+  }
+  // 逐通道覆盖 (文件通道数不足时补默认空通道; 超出部分截断)
+  for (let i = 0; i < editChannels.length; i++) {
+    editChannels[i] = channelFromRaw(list[i] ?? {})
+  }
+  // 导入后统一做互斥约束 (静默处理, 不复用 onSourceChange 避免连环提示):
+  //   EC11 旋钮只能被一个通道持有 (主源或辅助); 按钮源通道至少保留一个挡位
+  let knobOwner = -1
+  for (let i = 0; i < editChannels.length; i++) {
+    const ch = editChannels[i]!
+    if (ch.source === 'KNOB_EC11') {
+      if (knobOwner < 0) knobOwner = i
+      else ch.source = 'NONE' // 多个旋钮主源: 保留第一个, 其余置空
+    }
+    if (ch.aux_source === 'KNOB_EC11') {
+      if (knobOwner < 0 && ch.source !== 'KNOB_EC11') knobOwner = i
+      else ch.aux_source = 'NONE'
+    }
+  }
+  if (knobOwner >= 0) editChannels[knobOwner]!.aux_source = 'NONE'
+  for (const ch of editChannels) {
+    if (isButtonSource(ch.source) && btnEntryCount(ch) === 0) addBtnEntry(ch)
+  }
+  notify(`已将 ${file.name} 导入到槽位 ${modelEdit.name || `M${props.slotIndex + 1}`}，已写入设备内存；请核对后点「保存到设备」固化`, 'success', 3500)
+}
+
 // 将本槽位 μs 编辑副本转回 CRSF raw 并写入设备内存 (setModel)
 async function saveCurrentModel(): Promise<boolean> {
   const model = configStore.config?.models?.[props.slotIndex]
@@ -1065,47 +1257,7 @@ async function saveCurrentModel(): Promise<boolean> {
   const name = modelEdit.name || ''
   const curveEnabled = !!model?.curve_enabled
   const modelIdValue = modelEdit.model_id
-  const rawChannels = editChannels.map((ch, idx) => {
-    const { condition, gears, ...rest } = ch
-    const condRaw = {
-      ...condition,
-      low: usToRaw(condition.low),
-      high: usToRaw(condition.high),
-      value: usToRaw(condition.value),
-    }
-    return {
-      ...rest,
-      condition: condRaw,
-      output_min: usToRaw(ch.output_min),
-      output_max: usToRaw(ch.output_max),
-      output_center: usToRaw(ch.output_center),
-      gears: Array.from({ length: GEAR_COUNT }, (_, g) => ({
-        trigger: gears?.[g]?.trigger ?? 'NONE',
-        value: usToRaw(gears?.[g]?.value ?? 1500),
-      })),
-      cond_enabled: condition.enabled,
-      cond_src: condition.source_channel,
-      cond_low: condRaw.low,
-      cond_high: condRaw.high,
-      cond_switch: condition.switch_source,
-      cond_val: condRaw.value,
-      cond_alt: condition.alt_source,
-      lock_enabled: idx === LOCK_CHANNEL_INDEX ? false : ch.lock_enabled,
-      lock_value: usToRaw(ch.lock_value),
-      lock_reset_input: idx === LOCK_CHANNEL_INDEX ? false : !!ch.lock_reset_input,
-      aux_source: ch.aux_source ?? 'NONE',
-      ec11_step: ch.ec11_step ?? 50,
-      default_value: ch.default_value ? usToRaw(ch.default_value) : 0,
-      mix_items: ch.mix_items?.map(mi => ({ src: mi.src, w: mi.w, reverse: mi.reverse })) ?? [],
-      triggers: ch.triggers?.slice(0, TRIGGER_COUNT).map(t => ({
-        low: usToRaw(t.low),
-        high: usToRaw(t.high),
-        action: t.action ?? 'NONE',
-        param: t.param ?? 0,
-        enabled: t.enabled !== false,
-      })) ?? [],
-    }
-  })
+  const rawChannels = editChannels.map(channelToRaw)
   const r = await configStore.setModel(props.slotIndex, {
     name,
     channels: rawChannels,

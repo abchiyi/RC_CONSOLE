@@ -62,6 +62,7 @@
 .mdi-delete-alert:before { content: "\F10A5"; }
 .mdi-delete-outline:before { content: "\F09E7"; }
 .mdi-download:before { content: "\F01DA"; }
+.mdi-export:before { content: "\F0207"; }
 .mdi-file:before { content: "\F0214"; }
 .mdi-file-export:before { content: "\F021D"; }
 .mdi-file-import:before { content: "\F0220"; }
@@ -75,6 +76,7 @@
 .mdi-heart-outline:before { content: "\F02D5"; }
 .mdi-help-circle:before { content: "\F02D7"; }
 .mdi-identifier:before { content: "\F0EFE"; }
+.mdi-import:before { content: "\F02FA"; }
 .mdi-information:before { content: "\F02FC"; }
 .mdi-information-outline:before { content: "\F02FD"; }
 .mdi-key-outline:before { content: "\F0DD6"; }
