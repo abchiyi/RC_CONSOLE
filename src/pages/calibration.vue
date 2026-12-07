@@ -96,12 +96,6 @@ const guideOpen = ref(false)
   padding-left: 12px;
 }
 
-/* ── 底栏「保存到设备」: 与通道页 (.config-page) 同一套按钮风格 ── */
-/* 实色主色填充 + 深色字; 阴影由 src/styles/buttons.css 全局统一去除 */
-.btn-primary {
-  background-color: rgb(var(--v-theme-primary)) !important;
-  color: #1a1a1a !important;
-}
-
-/* 停用态已统一到 src/styles/buttons.css (全局): 本页保存按钮同样 Teleport 到全局底栏 */
+/* ── 底栏「保存到设备」: 按钮风格 (可用态/禁用态) 由全局 buttons.css 统一定义 ──
+   本页保存按钮同样 Teleport 到全局底栏 */
 </style>

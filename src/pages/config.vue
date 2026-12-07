@@ -349,19 +349,7 @@ onUnmounted(() => {
   margin: 0 -16px;
 }
 
-/* ── 统一按钮风格 (阴影/禁用态统一在 src/styles/buttons.css, 全局) ── */
-
-/* 主要按钮: 实色填充 (激活/开始) */
-.btn-primary {
-  background-color: rgb(var(--v-theme-primary)) !important;
-  color: #1a1a1a !important;
-}
-
-/* 次要按钮: surface-variant 底 + 该底的配套文字色 (亮暗各自配对, 不再写死白字) */
-.btn-secondary {
-  background-color: rgb(var(--v-theme-surface-variant)) !important;
-  color: rgb(var(--v-theme-on-surface-variant)) !important;
-}
+/* ── 统一按钮风格: 阴影/禁用态/可用态均由 src/styles/buttons.css 全局定义 ── */
 
 /* ── 移动端优化 ── */
 @media (max-width: 600px) {

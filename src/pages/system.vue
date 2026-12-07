@@ -1355,11 +1355,7 @@ onMounted(() => {
   border-color: rgba(var(--v-theme-on-surface), 0.16) !important;
 }
 
-/* 底栏次要按钮: surface-variant 底 + 该底的配套文字色 (亮暗各自配对, 不再写死白字) */
-.btn-secondary {
-  background-color: rgb(var(--v-theme-surface-variant)) !important;
-  color: rgb(var(--v-theme-on-surface-variant)) !important;
-}
+/* 底栏次要按钮: 风格由全局 buttons.css 统一定义 */
 
 /* 窄屏隐藏按钮文字只留图标 */
 @media (max-width: 600px) {

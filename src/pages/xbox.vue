@@ -509,16 +509,7 @@
   gap: 12px;
 }
 
-/* 底栏按钮可用态（禁用态由全局 buttons.css 统一处理） */
-.btn-primary {
-  background-color: rgb(var(--v-theme-primary)) !important;
-  color: #1a1a1a !important;
-}
-
-.btn-secondary {
-  background-color: rgb(var(--v-theme-surface-variant)) !important;
-  color: rgb(var(--v-theme-on-surface-variant)) !important;
-}
+/* 底栏按钮: 可用态/禁用态均由全局 buttons.css 统一处理 */
 
 @media (max-width: 860px) {
   .cross-grid {

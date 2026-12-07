@@ -450,10 +450,5 @@ onUnmounted(async () => {
   color: rgba(var(--v-theme-on-surface), 0.7);
 }
 
-/* 次要按钮: surface-variant 底 + 该底的配套文字色 (亮暗各自配对, 不再写死白字) */
-.btn-secondary {
-  background-color: rgb(var(--v-theme-surface-variant)) !important;
-  color: rgb(var(--v-theme-on-surface-variant)) !important;
-}
 
 </style>

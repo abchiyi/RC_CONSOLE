@@ -14,6 +14,19 @@
  * 文字也不再是叠淡后的黑字。
  */
 
+/* ── 可用态风格定义 (全局唯一, 各页不再重复) ── */
+/* 主要按钮: 实色主色填充 + 深色字 */
+.v-btn.btn-primary {
+  background-color: rgb(var(--v-theme-primary)) !important;
+  color: #1a1a1a !important;
+}
+
+/* 次要按钮: surface-variant 底 + 该底的配套文字色 (亮暗各自配对, 不写死白字) */
+.v-btn.btn-secondary {
+  background-color: rgb(var(--v-theme-surface-variant)) !important;
+  color: rgb(var(--v-theme-on-surface-variant)) !important;
+}
+
 .v-btn.btn-primary:disabled,
 .v-btn.btn-secondary:disabled,
 .v-btn.btn-accent:disabled,
