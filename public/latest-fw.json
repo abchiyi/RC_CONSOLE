@@ -1,6 +1,6 @@
 {
-  "fw_version": "3.3.1",
-  "commit": "444630c5",
-  "released_at": "2026-11-30",
-  "notes": "旧配置兼容性修正"
+  "fw_version": "3.4.0",
+  "commit": "ce921efc",
+  "released_at": "2026-12-07",
+  "notes": "revert(config): 撤销 release defaults 钉死 pro —— 档位仍由 build.ps1 -Tier 控制"
 }
