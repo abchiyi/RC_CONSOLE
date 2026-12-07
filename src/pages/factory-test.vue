@@ -514,7 +514,7 @@
   import { type ElrsFieldInfo, useLinkStatsStore } from '@/stores/linkStats'
   import { useSerialStore } from '@/stores/serial'
   import { OWNER, releaseStream, requestStream } from '@/stores/stream'
-  import { STREAM_FACTORY } from '@/utils/protocol'
+  import { EVENT_STREAM_DATA, STREAM_FACTORY } from '@/utils/protocol'
   import { RequestResponseHandler } from '@/utils/requestResponse'
 
   const router = useRouter()
@@ -577,7 +577,7 @@
     const cmd = obj.cmd as string | undefined
     if (cmd) rr.tryResolve(cmd, obj)
 
-    if (obj.evt !== 0x00_01) return
+    if (obj.evt !== EVENT_STREAM_DATA) return
     // 本页只跑出厂测试流（content_type=5）：帧里直接带按钮原始电平 / 旋钮累计格数，
     //   不需要通道流。漏掉这一支会让整个面板收不到任何数据（见 applyFactoryEvent）。
     if (obj.contentType === STREAM_FACTORY) applyFactoryEvent(obj.data as Record<string, unknown>)

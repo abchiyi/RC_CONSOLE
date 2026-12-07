@@ -6,6 +6,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { serialService } from '@/services/SerialService'
+import { STREAM_CHANNELS } from '@/utils/protocol'
 import { rawToUs, RAW_CENTER } from '@/utils/crsf'
 import { channelDisplayName, channelNumberLabel, channelPrimaryName } from '@/utils/channelName'
 import {
@@ -64,7 +65,7 @@ export const useChannelStore = defineStore('channels', () => {
   // 因此这里只登记请求，不再发礼让式 stream_stop（否则该命令可能迟到并关掉下一个页面的流）。
   async function startPolling(intervalMs = 50): Promise<void> {
     if (!serialService.isConnected) return
-    requestStream({ owner: OWNER.CHANNELS, content_type: 0, interval_ms: intervalMs, flags: 0x03 })
+    requestStream({ owner: OWNER.CHANNELS, content_type: STREAM_CHANNELS, interval_ms: intervalMs, flags: 0x03 })
   }
 
   async function stopPolling(): Promise<void> {

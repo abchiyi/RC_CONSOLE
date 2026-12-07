@@ -10,6 +10,7 @@
  * onMounted 重新拉取，保证新会话是干净的。
  */
 import { useCalibrationStore } from './calibration'
+import { useBaseInfoStore } from './baseInfo'
 import { useChannelStore } from './channels'
 import { useConfigStore } from './config'
 import { useLinkStatsStore } from './linkStats'
@@ -26,6 +27,7 @@ export function resetAllStores (): void {
   telemetry.clear()
 
   useLinkStatsStore().reset()
+  useBaseInfoStore().reset()
   useSysStatsStore().reset() // 底栏指示器 + 系统页共用: 停轮询 + 清差分基准
   useCalibrationStore().reset()
   useConfigStore().reset()

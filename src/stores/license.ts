@@ -19,15 +19,12 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { serialService } from '@/services/SerialService'
-import { b64UrlToBytes } from '@/utils/protocol'
+import { b64UrlToBytes, STATUS_NOT_SUPPORTED } from '@/utils/protocol'
 
 /** 挑战串长度：salt(16) ‖ mac(6) ‖ chip_rev(1) */
 export const CHALLENGE_LEN = 23
 /** 许可证长度：secret(32) ‖ sig(64)（单一许可证，2026-11-03 起） */
 export const LICENSE_LEN = 96
-/** 固件侧 S_NOT_SUPPORTED */
-const STATUS_NOT_SUPPORTED = 8
-
 /** 已激活位图：单一许可证下仅 bit0 有意义（1 = 已激活） */
 
 export const useLicenseStore = defineStore('license', () => {

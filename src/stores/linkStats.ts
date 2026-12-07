@@ -3,10 +3,11 @@
  * 通过 STREAM content_type=3 流式推送上行/下行 RSSI、LQ、发射功率
  */
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { serialService } from '@/services/SerialService'
 import { RequestResponseHandler } from '@/utils/requestResponse'
 import { OWNER, requestStream, releaseStream } from './stream'
+import { STREAM_LINK } from '@/utils/protocol'
 
 export interface LinkStats {
   valid: boolean
@@ -34,6 +35,9 @@ export interface ElrsFieldInfo {
   text?: string
 }
 
+/** CRSF uplink_TX_Power 功率代号 → 毫瓦 (代号是乱序的; 对应 ELRS 的 powerToCrsfPower()) */
+export const crsfPowerToMw: Record<number, number> = { 1: 10, 2: 25, 8: 50, 3: 100, 7: 250, 4: 500, 5: 1000, 6: 2000 }
+
 export const useLinkStatsStore = defineStore('linkStats', () => {
   const valid = ref(false)
   const fieldCount = ref(0)
@@ -57,6 +61,24 @@ export const useLinkStatsStore = defineStore('linkStats', () => {
   // ELRS 模块是否在与 UART 通信（字段发现完成）
   const moduleAlive = computed(() => fieldCount.value > 0)
 
+  /**
+   * 遥测链路状态 (基础信息帧携带, 由 ELRS 库按「最近 1s 内是否收到新的链路统计帧」判定):
+   *   0 = 从未收到  1 = 活跃  2 = 丢失 (曾活跃但已超时, 即接收机断开 / 遥测断开)
+   * 旧固件不推基础帧时恒为 0, 此时界面只能依赖 valid 标志。
+   */
+  const linkState = ref(0)
+  /** ELRS「TX Power」字段的当前选项文本 (如 "100mW"); 空串 = 模块尚未上报 */
+  const txPowerText = ref('')
+  /** 最近一次接收机连接时链路统计给出的实际功率 (mW); 0 = 本次连接尚未有过。
+   *  接收机未连接、且模块也没上报 TX Power 字段时, 用它保证功率位始终有值可显示 */
+  const lastActualMw = ref(0)
+  /** ELRS「Dynamic」字段的当前选项文本 ("Off" / "Dyn"); 空串 = 模块尚未上报 */
+  const dynamicText = ref('')
+  /** 是否开启动态功率 (模块按链路质量自动调节发射功率) */
+  const dynamicPower = computed(() => /^dyn/i.test(dynamicText.value.trim()))
+  /** 遥测是否已断开 */
+  const telemetryLost = computed(() => linkState.value === 2)
+
   /** 串口速率文案: >=1M 用 Mbps, 否则 kbps; 未上报显示 '--' */
   const baudLabel = computed(() => {
     const b = uartBaud.value
@@ -65,17 +87,31 @@ export const useLinkStatsStore = defineStore('linkStats', () => {
   })
 
   function update(json: Record<string, unknown>): void {
+    // 命令响应 (带 cmd) 需唤醒 fetchStats 的等待; 流式事件无 cmd, 不走这里
+    if (json.cmd) rr.tryResolve('get_link_stats')
     fieldCount.value = (json.field_count as number) ?? 0
     valid.value = !!json.valid
     // 波特率在固件侧位于 valid 块之外（是串口属性，与 RF 链路是否建立无关），
     //   故即使未建立链路也要更新，未对频时同样能看到协商结果。
     uartBaud.value = (json.uart_baud as number) ?? 0
-    if (!valid.value) return
+    if (!valid.value) {
+      // 链路已丢失 (接收机断开 / 超时): 固件此时不再附带数值字段, 本地也必须清零,
+      // 否则 store 里留着断开前的最后一次读数, 界面继续显示"有效"的旧值
+      ulRssi.value = 0
+      ulLq.value = 0
+      dlRssi.value = 0
+      dlLq.value = 0
+      txPower.value = 0
+      return
+    }
     ulRssi.value = (json.ul_rssi as number) ?? 0
     ulLq.value = (json.ul_lq as number) ?? 0
     dlRssi.value = (json.dl_rssi as number) ?? 0
     dlLq.value = (json.dl_lq as number) ?? 0
     txPower.value = (json.tx_power as number) ?? 0
+    // 记住最近一次的实际功率, 供接收机断开后功率位继续显示
+    const actualMw = crsfPowerToMw[txPower.value]
+    if (actualMw) lastActualMw.value = actualMw
   }
 
   const rr = new RequestResponseHandler()
@@ -399,9 +435,42 @@ export const useLinkStatsStore = defineStore('linkStats', () => {
 
   // ---- 流式链路统计（STREAM content_type=3）----
 
+  /**
+   * 录入一帧基础信息 (content_type=7) 中的链路部分: 链路状态 + 链路统计块 + TX Power 字段文本。
+   * 链路统计块与命令响应同布局, 直接复用 update() (含「无效即清零」的处理)。
+   */
+  // 字段文本的第二来源: 前端自己拉到的 ELRS 字段列表 (旧固件不推基础帧, 或 ELRS 页已加载字段树时)。
+  // 与基础帧给出的文本一致, 谁先到用谁; 列表里没有有效值时不覆盖已有文本。
+  function fieldTextOf(re: RegExp): string {
+    const f = fields.value.find(x => re.test(x.name) && x.value_valid !== false)
+    if (!f) return ''
+    return (f.options?.[f.value ?? -1] ?? f.text ?? '').trim()
+  }
+  /** 字段文本只接受有效值 ('' 与 '--' 都视为"这次没读到", 保留上一次的), 避免闪烁后卡在 '--' */
+  function setPowerTexts(tx: string, dyn: string): void {
+    const t = tx.trim()
+    if (t && t !== '--') txPowerText.value = t
+    const d = dyn.trim()
+    if (d && d !== '--') dynamicText.value = d
+  }
+  watch(fields, (list) => {
+    if (list.length === 0) return
+    setPowerTexts(fieldTextOf(/tx power/i) || fieldTextOf(/power/i), fieldTextOf(/^dynamic$/i))
+  }, { deep: true })
+
+  function applyBase(data: Record<string, unknown>): void {
+    linkState.value = Number(data.link_state) || 0
+    setPowerTexts(
+      typeof data.tx_power_text === 'string' ? data.tx_power_text : '',
+      typeof data.dynamic_text === 'string' ? data.dynamic_text : '',
+    )
+    const link = data.link as Record<string, unknown> | undefined
+    if (link) update(link)
+  }
+
   /** 启动链路统计流（固件单流会话，stream_start 自带 stop，交由 stream.ts 仲裁器去抖下发） */
   async function startLinkStream(intervalMs = 100): Promise<void> {
-    requestStream({ owner: OWNER.LINK, content_type: 3, interval_ms: intervalMs, flags: 0 })
+    requestStream({ owner: OWNER.LINK, content_type: STREAM_LINK, interval_ms: intervalMs, flags: 0 })
   }
 
   /** 停止链路统计流：撤销登记，仲裁器按剩余请求决定是切回通道流还是关闭 */
@@ -418,6 +487,10 @@ export const useLinkStatsStore = defineStore('linkStats', () => {
   function reset (): void {
     valid.value = false
     fieldCount.value = 0
+    linkState.value = 0
+    txPowerText.value = ''
+    dynamicText.value = ''
+    lastActualMw.value = 0
     ulRssi.value = 0
     ulLq.value = 0
     dlRssi.value = 0
@@ -439,6 +512,7 @@ export const useLinkStatsStore = defineStore('linkStats', () => {
 
   return {
     valid, fieldCount, moduleAlive, uartBaud, baudLabel,
+    linkState, telemetryLost, txPowerText, dynamicText, dynamicPower, lastActualMw, applyBase,
     ulRssi, ulLq, dlRssi, dlLq, txPower,
     fields, fieldsVersion, fieldsLoading,
     pendingValues, writeRejected, runningCommands,

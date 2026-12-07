@@ -3,6 +3,7 @@
     <AppBar @toggle-drawer="drawer = !drawer" />
 
 
+
     <!-- 侧边导航 (未连接时无页面可去, 直接隐藏); Vuetify 文档式分组可展开列表 -->
     <v-navigation-drawer v-if="serial.connected && !isSetup" v-model="drawer" width="240">
       <!-- 连接控制器: 置顶醒目按钮 (断开连接) -->
@@ -135,7 +136,6 @@
   import { resetAllStores } from '@/stores/resetAll'
   import { useSerialStore } from '@/stores/serial'
   import { bleService } from '@/services/SerialService'
-  import { useSysStatsStore } from '@/stores/sysStats'
   import { useThemeStore } from '@/stores/theme'
   import { version as pkgVersion } from '../package.json'
 
@@ -182,8 +182,6 @@
     ;(document.querySelector('.v-main') as HTMLElement | null)
       ?.addEventListener('scroll', onScroll, { passive: true })
   })
-  /** 底栏左槽系统状态指示器: 轮询启停由这里按连接状态托管 (store 内部防重复) */
-  const sysStats = useSysStatsStore()
   /** 未校准强制向导页 (/setup): 全屏独占, 侧栏与底栏一并隐藏 */
   const isSetup = computed(() => route.path === '/setup')
   /** 模块固件烧录对话框开关 (入口: ELRS 页「模块固件升级」卡片; 对话框挂全局 → 烧录中切页不中断) */
@@ -241,7 +239,7 @@
    */
   watch(() => serial.connected, async (connected, prev) => {
     if (connected) {
-      sysStats.startPolling() // 底栏指示器轮询 (store 内部防重复, 与系统页共存安全)
+      // CPU/内存不再在这里全局轮询: 由固件的基础信息帧统一驱动 (见 AppBar.vue), 系统页另有自己的轮询
       if (route.path === '/disconnected') await router.replace(lastPath ?? '/config')
       return
     }
@@ -280,6 +278,7 @@
     window.removeEventListener('app:flash-elrs', onFlashElrs)
     window.removeEventListener('scroll', onScroll)
   })
+
 </script>
 
 <style scoped>
@@ -295,6 +294,7 @@
   width: auto;
   gap: 2px;
 }
+
 /* 返回顶部悬浮: 不参与 Vuetify layout (app 模式在 v-main 外会被折叠隐藏), 直接 fixed 定位 */
 .back-top-fab {
   position: fixed;

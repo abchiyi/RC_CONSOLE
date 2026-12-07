@@ -15,6 +15,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { OWNER, releaseStream, requestStream } from '@/stores/stream'
+import { STREAM_CRSF_TELEM } from '@/utils/protocol'
 import {
   CRSF_TYPE,
   crsfTypeName,
@@ -272,7 +273,7 @@ export const useTelemetryStore = defineStore('telemetry', () => {
     streaming.value = true
     requestStream({
       owner: OWNER.TELEMETRY,
-      content_type: 4, // STREAM_CT_CRSF_TELEM
+      content_type: STREAM_CRSF_TELEM,
       interval_ms: STREAM_INTERVAL_MS,
       flags: 0,
     })
@@ -317,6 +318,32 @@ export const useTelemetryStore = defineStore('telemetry', () => {
     rawFrames.value = []
   }
 
+  /**
+   * 遥测断开 (固件判定超过 1s 没有接收机的链路统计): 把解码值与速率统计全部归零。
+   *   断开后不再有新的 CRSF 帧, 留着的只会是断开前的最后一次读数 —— 继续显示会被当成实时值。
+   *   不动流本身与暂停状态: 接收机重新连上后新帧到达即自动恢复。
+   */
+  function markLinkLost (): void {
+    totalFrames.value = 0
+    totalBytes.value = 0
+    crcErrors.value = 0
+    badFrames.value = 0
+    bytesPerSec.value = 0
+    framesPerSec.value = 0
+    lastFrameMs.value = 0
+    windowBytes = 0
+    windowFrames = 0
+    gps.value = null
+    battery.value = null
+    attitude.value = null
+    link.value = null
+    vario.value = null
+    baroAlt.value = null
+    airspeed.value = null
+    flightMode.value = ''
+    rawFrames.value = []
+  }
+
   function togglePause (): void {
     paused.value = !paused.value
   }
@@ -328,6 +355,6 @@ export const useTelemetryStore = defineStore('telemetry', () => {
     gps, battery, attitude, link, vario, baroAlt, airspeed, flightMode,
     rawFrames, frameStats,
     handleStreamPayload,
-    start, stop, clear, togglePause,
+    start, stop, clear, markLinkLost, togglePause,
   }
 })

@@ -44,7 +44,8 @@
             <span>ELRS 模块未响应，链路统计暂不可用</span>
           </div>
 
-          <div v-else class="stat-groups">
+          <!-- 遥测断开时不加提示条: 读数直接归零显示 (下方 0 dBm / 0%) -->
+          <div v-if="link.valid || link.moduleAlive" class="stat-groups">
             <!-- 上行链路 -->
             <div class="stat-group">
               <div class="stat-group-title">上行 UL</div>

@@ -8,6 +8,11 @@
 import { createPinia } from 'pinia'
 // Composables
 import { createApp } from 'vue'
+// 协议常量: 事件/流类型统一从 protocol.ts 取, 不再在路由处写魔法数字
+import {
+  EVENT_STREAM_DATA, STREAM_CHANNELS, STREAM_RAW_IMU, STREAM_POWER,
+  STREAM_LINK, STREAM_CRSF_TELEM, STREAM_XBOX_OUTPUT, STREAM_BASE,
+} from '@/utils/protocol'
 
 // Plugins
 import { registerPlugins } from '@/plugins'
@@ -21,6 +26,7 @@ import {
 import { useCalibrationStore } from '@/stores/calibration'
 // Stores (import definition at top, usage after pinia install)
 import { useChannelStore } from '@/stores/channels'
+import { useBaseInfoStore } from '@/stores/baseInfo'
 import { useConfigStore } from '@/stores/config'
 import { useLinkStatsStore } from '@/stores/linkStats'
 import { useSysStatsStore } from '@/stores/sysStats'
@@ -44,7 +50,7 @@ app.use(pinia)
  */
 function routeObject (obj: Record<string, unknown>): void {
   // 流式事件（STREAM_START 后固件定时推送）
-  if (obj.evt === 0x00_01) {
+  if (obj.evt === EVENT_STREAM_DATA) {
     routeStreamEvent(
       Number(obj.contentType),
       obj.data as Record<string, unknown>,
@@ -130,7 +136,7 @@ function routeStreamEvent (
   raw?: Uint8Array,
 ): void {
   switch (contentType) {
-    case 0: {
+    case STREAM_CHANNELS: {
       const channels = data.channels as number[] | undefined
       if (Array.isArray(channels)) {
         useChannelStore().update({
@@ -140,29 +146,42 @@ function routeStreamEvent (
       }
       break
     }
-    case 1: {
+    case STREAM_RAW_IMU: {
       // 实时 raw+IMU（校准页流式数据）
       useCalibrationStore().applyCalRaw(data)
       break
     }
-    case 2: {
+    case STREAM_POWER: {
       usePowerStore().handleResponse(data)
       break
     }
-    case 3: {
+    case STREAM_LINK: {
       useLinkStatsStore().update(data)
       break
     }
-    case 4: {
+    case STREAM_CRSF_TELEM: {
       // 飞控遥测（CRSF 原始帧）：只有遥测 Store 需要，且必须在 streaming 时才消费
       if (raw) {
         useTelemetryStore().handleStreamPayload(raw)
       }
       break
     }
-    case 6: {
+    case STREAM_XBOX_OUTPUT: {
       // Xbox 手柄输出实时状态（20B XInput report）
       useXboxStore().handleStreamData(data)
+      break
+    }
+    case STREAM_BASE: {
+      // 基础信息帧（链路 / 电量 / CPU·内存）: 任何页面都在推, 顶栏与工具栏统一由它驱动。
+      // 拆给各自的 store, 现有页面与指示器无需改动即可继续读到同样的数据结构。
+      useBaseInfoStore().mark()
+      useLinkStatsStore().applyBase(data)
+      // 遥测断开 (link_state=2): 链路读数已由 applyBase 归零; 飞控遥测的解码值同样归零, 不保留断开前的读数
+      if (Number(data.link_state) === 2) useTelemetryStore().markLinkLost()
+      const power = data.power as Record<string, unknown> | undefined
+      if (power) usePowerStore().handleResponse(power)
+      const sys = data.sys as Record<string, unknown> | undefined
+      if (sys) useSysStatsStore().applySample(sys)
       break
     }
     default: {

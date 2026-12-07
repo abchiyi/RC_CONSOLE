@@ -8,6 +8,7 @@ import { computed, ref, reactive } from 'vue'
 import { serialService } from '@/services/SerialService'
 import { RequestResponseHandler, waitIdempotentAck } from '@/utils/requestResponse'
 import { OWNER, requestStream, releaseStream } from './stream'
+import { STATUS_BUSY, STREAM_RAW_IMU } from '@/utils/protocol'
 
 export interface AdcCal {
   raw?: number
@@ -253,7 +254,7 @@ export const useCalibrationStore = defineStore('calibration', () => {
    *  实际下发由 stream.ts 仲裁器去抖合并，不再自行 stream_start，避免与其他页面的流互相覆盖 */
   function startCalDataPolling(intervalMs = 10): void {
     if (!serialService.isConnected) return
-    requestStream({ owner: OWNER.CALIBRATION, content_type: 1, interval_ms: intervalMs, flags: 0 })
+    requestStream({ owner: OWNER.CALIBRATION, content_type: STREAM_RAW_IMU, interval_ms: intervalMs, flags: 0 })
   }
 
   function stopTimers(): void {
@@ -373,7 +374,7 @@ export const useCalibrationStore = defineStore('calibration', () => {
       resolveZeroIMU(ok)
       if (!ok) {
         // status=4 (S_BUSY) = 设备未静止; 其余透传固件 error
-        lastMessage.value = json.status === 4 ? '归零失败：设备未静止，请保持水平稳定后重试' : ('归零失败：' + (json.error ?? '未知错误'))
+        lastMessage.value = json.status === STATUS_BUSY ? '归零失败：设备未静止，请保持水平稳定后重试' : ('归零失败：' + (json.error ?? '未知错误'))
         lastType.value = 'imu'
       }
       return

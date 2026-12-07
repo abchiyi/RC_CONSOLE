@@ -18,6 +18,7 @@ import { computed, ref } from 'vue'
 import { serialService } from '@/services/SerialService'
 import { useSerialStore } from '@/stores/serial'
 import { OWNER, releaseStream, requestStream } from '@/stores/stream'
+import { STATUS_UNKNOWN_CMD, STREAM_XBOX_OUTPUT } from '@/utils/protocol'
 import {
   defaultXboxConfig,
   encodeXboxBlob,
@@ -165,7 +166,7 @@ export const useXboxStore = defineStore('xbox', () => {
     streaming.value = true
     requestStream({
       owner: OWNER.XBOX,
-      content_type: 6, // STREAM_XBOX_OUTPUT
+      content_type: STREAM_XBOX_OUTPUT,
       interval_ms: STREAM_INTERVAL_MS,
       flags: 0,
     })
@@ -208,7 +209,7 @@ export const useXboxStore = defineStore('xbox', () => {
 
     if (obj.ok === false) {
       // S_UNKNOWN_CMD(1) = 旧固件不支持；其余错误留给页面提示
-      if (obj.status === 1) {
+      if (obj.status === STATUS_UNKNOWN_CMD) {
         supported.value = false
       }
       const msg = typeof obj.error === 'string' ? obj.error : '设备返回失败'

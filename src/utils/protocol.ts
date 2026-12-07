@@ -1,11 +1,26 @@
 /**
- * protocol.ts — 固件二进制协议帧层（对齐 ESP_GamePad2RC/lib/CommandCenter/protocol.h）
+ * protocol.ts — 固件二进制协议的唯一常量与帧层实现
+ * 对齐固件：ESP-GamePad-2-RC/components/protocol/protocol.h（两端数值必须手工同步，无生成机制）
  *
- * 帧格式 (10B 头)：
+ * 【传输分四类】
+ *   ① 固件更新包：OTA_* / ELRS_FLASH_* —— 大包、高频、分块独占通道。
+ *   ② 配置数据：GET_CONFIG / 模型分片 / CONFIG_IMPORT_EXPORT / ELRS 参数写入 —— 低频、请求-确认。
+ *   ③ 全局展示信息：SYS_STATS / POWER_STATE / LINK_STATS + STREAM_BASE(content_type=7) ——
+ *      跨页面常驻，供 AppBar/工具栏显示；通过任意页面流每秒附带一帧，不占流名额。
+ *   ④ 页面流数据：STREAM_START/STOP + content_type 0~6 —— 单流会话，按页面 owner 仲裁切换。
+ *
+ * 【通用帧格式】10B 头 + 变长 payload：
  *   [0] SOF0=0xAA  [1] SOF1=0x55  [2] VER=0x01  [3] TYPE  [4] FLAGS
  *   [5..6] LEN(u16 LE)  [7] SEQ  [8..9] CRC16(u16 LE)
  *   [10..10+LEN) PAYLOAD
  * CRC16-CCITT 覆盖 [VER..payload 末尾]（不含 SOF 与 CRC 字段），初值 0xFFFF，多项式 0x1021。
+ *
+ * 【payload 布局】
+ *   REQUEST  = u16 cmd_id + 参数（命令参数编码见 commands.ts/encodeParams）
+ *   RESPONSE = u8 status + u16 cmd_id + 数据（解码见 commands.ts/decodeResponse）
+ *   EVENT    = u16 event_id + u8 content_type + 数据（解码见 commands.ts/decodeEvent）
+ *   FRAGMENT = u16 frag_id + u8 total + u8 index + u16 total_len + u8 orig_type + 分片数据
+ * 新增命令/事件/流类型时：只在本文件登记常量，业务编解码放 commands.ts，路由放 main.ts。
  */
 
 import { classifyLine } from './serialLineClassify'
@@ -44,8 +59,15 @@ export const STATUS_SIZE_ERR = 7
 export const STATUS_NOT_SUPPORTED = 8
 export const STATUS_INTERNAL = 9
 
-/** 命令表（与固件 Cmd 枚举一致） */
+/**
+ * 命令表（与固件 protocol.h 的 Cmd 枚举逐条手工同步，无生成机制）。
+ * 分段规范（同固件）：
+ *   0x00xx 系统/全局信息  0x01xx 配置与流控制  0x02xx OTA 固件更新(★冻结:升级路径)
+ *   0x03xx 校准  0x04xx 电源  0x06xx 链路  0x07xx ELRS/外部模块  0x08xx 遥测转发  0x09xx Xbox
+ * 新命令必须落入对应分段; 废弃编号保留占位 ([废弃·编号可复用])。
+ */
 export const CMD = {
+  // ---- 0x00xx 系统/全局信息 ----
   GET_INFO: 0x00_01,
   PING: 0x00_02,
   RESET: 0x00_03,
@@ -55,7 +77,7 @@ export const CMD = {
   // 许可证（仅付费版固件；免费版三条一律返回 S_NOT_SUPPORTED）
   //   CHALLENGE: req 空  -> salt(16) ‖ mac(6) ‖ chip_rev(1) = 23B
   //   ACTIVATE : req 96B -> u8 ok；96B = secret(32) ‖ sig(64)
-  //   STATUS   : req 空  -> u8 has_gate + u8 active_mask（bit0 = 已激活；单一许可证无分级）
+  //   STATUS   : req 空  -> u8 has_gate + u8 active_mask + u8 trial_active + i32 trial_remaining
   //   ★ 免费版回 S_NOT_SUPPORTED 时 UI 应显示「免费版无此功能」，而非报错
   LICENSE_CHALLENGE: 0x00_07,
   LICENSE_ACTIVATE: 0x00_08,
@@ -63,6 +85,7 @@ export const CMD = {
   LICENSE_TRIAL: 0x00_0A,
   // 设备状态: 空闲堆/最大块/最小堆 + 每核 CPU 空闲计数 (前端差分算 %)
   GET_SYS_STATS: 0x00_0B,
+  // ---- 0x01xx 配置与流控制 ----
   GET_CONFIG: 0x01_01,
   SET_MODEL: 0x01_02,
   GET_MODEL: 0x01_03,
@@ -83,7 +106,7 @@ export const CMD = {
   //   1 = 忽略「未校准」直接放行外部 ELRS 模块的 EN (射频起飞); 仅内存生效、不落 NVS,
   //       重启即回到安全门
   SET_RF_BYPASS: 0x01_0D,
-  // 配置备份 / 还原（§5.15）：JSON 文件，会话式分块
+  // 配置备份 / 还原（§5.15）：二进制快照 (RCS1 容器)，会话式分块
   CONFIG_EXPORT_BEGIN: 0x01_10,
   CONFIG_EXPORT_CHUNK: 0x01_11,
   CONFIG_EXPORT_END: 0x01_12,
@@ -97,10 +120,12 @@ export const CMD = {
   MODEL_SET_BEGIN: 0x01_23,
   MODEL_SET_CHUNK: 0x01_24,
   MODEL_SET_COMMIT: 0x01_25,
+  // ---- 0x02xx OTA 固件更新（★冻结段: 升级路径依赖, 编号/负载/会话时序不得变更） ----
   OTA_BEGIN: 0x02_01,
   OTA_CHUNK: 0x02_02,
   OTA_FINISH: 0x02_03,
   OTA_ABORT: 0x02_04,
+  // ---- 0x03xx 校准 ----
   CAL_START: 0x03_01,
   CAL_STATUS: 0x03_02,
   CAL_GET: 0x03_03,
@@ -111,10 +136,13 @@ export const CMD = {
   CAL_SET_CURVE: 0x03_08,
   // 清除全部校准（三轴量程 + IMU 零偏）→ 回到出厂未校准态 → RF 门在运行中重新上锁
   CAL_RESET: 0x03_09,
+  // ---- 0x04xx 电源 ----
   GET_POWER_CFG: 0x04_01,
   SET_POWER_CFG: 0x04_02,
   GET_POWER_STATE: 0x04_03,
+  // ---- 0x06xx 链路 ----
   GET_LINK_STATS: 0x06_01,
+  // ---- 0x07xx ELRS / 外部模块 ----
   ELRS_LIST_FIELDS: 0x07_01,
   ELRS_SET_PARAM: 0x07_02,
   // 0x0703/0x0704 与 0x0708~0x070A：原快速控制命令（WiFi 控制台/BLE 摇杆/对频），已废弃，编号可复用
@@ -125,11 +153,13 @@ export const CMD = {
   ELRS_FLASH_CHUNK: 0x07_0D, // 数据：u32 offset + 原始固件字节
   ELRS_FLASH_FINISH: 0x07_0E, // 结束：目标侧 MD5 校验 + 目标重启
   ELRS_FLASH_ABORT: 0x07_0F, // 中止（幂等）：复位目标并交还 UART
+  // ---- 0x08xx 飞控遥测转发 ----
   // 飞控遥测独占转发口：被置位的口只吐**原始 CRSF 帧**，不再响应配置命令
   SET_TELEM2: 0x08_04,
   // 转发出口的 RSSI 字节口径: payload u8 0=ELRS 原生 int8 dBm(透传) / 1=TBS·Crossfire uint8=-dBm
   //   第三方手机地面站按后者解析，口径不对时 RSSI 会显示成 0%（0x0803 编号复用）
   SET_TELEM_RSSI_MODE: 0x08_03,
+  // ---- 0x09xx Xbox 输出映射 ----
   // Xbox 手柄输出映射 / 灵敏度（v2 64B blob = 6 轴 + 15 按钮；v1 19B 可读入）
   //   GET: req 空 → resp 64B；SET: req 64B → resp 64B 生效值回显
   XBOX_GET_CFG: 0x09_01,
@@ -156,6 +186,9 @@ export const STREAM_CRSF_TELEM = 4
 export const STREAM_FACTORY = 5
 /** Xbox 手柄输出实时状态：active + usb_active + 20B XInput input report + frame_seq */
 export const STREAM_XBOX_OUTPUT = 6
+/** 基础信息：链路状态 + 电量 + CPU/内存 + ELRS「TX Power」字段文本。
+ *  不占页面流名额——任一页面流在跑时固件每秒随同一出口多推一帧, 任何页面都持续刷新 */
+export const STREAM_BASE = 7
 
 /** 命令名 → 命令 id（旧 JSON 命令名兼容） */
 export const CMD_NAME_TO_ID: Record<string, number> = {

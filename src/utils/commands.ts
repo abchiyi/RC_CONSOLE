@@ -15,6 +15,7 @@ import {
   FLAG_FRAGMENTED,
   STATUS_OK,
   STATUS_INTERNAL,
+  statusMessage,
   MODEL_CHUNK_HINT,
   STREAM_CHANNELS,
   STREAM_RAW_IMU,
@@ -23,6 +24,7 @@ import {
   STREAM_CRSF_TELEM,
   STREAM_FACTORY,
   STREAM_XBOX_OUTPUT,
+  STREAM_BASE,
   EVENT_STREAM_DATA,
   Writer,
   Reader,
@@ -1053,21 +1055,8 @@ function macFromChallenge (raw: Uint8Array): string {
     .join(':')
 }
 
-function statusText(status: number): string {
-  switch (status) {
-    case 0: return 'OK'
-    case 1: return '未知命令'
-    case 2: return '参数错误'
-    case 3: return 'NVS 读写失败'
-    case 4: return '设备忙' // 字段未就绪/未找到
-    case 5: return 'CRC 错误'
-    case 6: return '序号错误'
-    case 7: return '大小错误'
-    case 8: return '不支持'
-    case 9: return '内部错误'
-    default: return `设备错误(${status})`
-  }
-}
+/** 状态码文案统一由 protocol.ts 提供 (此前这里有一份重复 switch, 文案还与协议层不一致) */
+const statusText = statusMessage
 
 /**
  * 读取设备随错误响应回传的原因字符串（固件 Proto::Writer::str = u8 长度前缀 + 字节）。
@@ -1412,6 +1401,25 @@ export function decodeXboxOutput(dataBytes: Uint8Array): XboxLiveData {
   }
 }
 
+/**
+ * 基础信息帧 (content_type=7), 与固件 stream_build_base_event 逐字段对齐:
+ *   u8 link_state   0=UNKNOWN 1=ACTIVE 2=LOST —— ELRS 库按「超过 1s 没有新的链路统计帧」判定,
+ *                   LOST 即遥测已断开, 界面据此清掉链路读数并提示
+ *   [链路统计块]    与 CMD_GET_LINK_STATS 布局一致, 复用 decodeLinkStats
+ *   str tx_power_text  ELRS「TX Power」字段当前选项文本 (如 "100mW"); 无则空串
+ *   str dynamic_text   ELRS「Dynamic」字段当前选项文本 ("Off" / "Dyn"); 无则空串
+ *   [电源块] [系统状态块]  分别复用 decodePowerState / decodeSysStats
+ */
+function decodeBaseInfo(r: Reader): Record<string, unknown> {
+  const link_state = r.u8()
+  const link = decodeLinkStats(r, 'stream_base')
+  const tx_power_text = r.str()
+  const dynamic_text = r.str()
+  const power = decodePowerState(r, 'stream_base')
+  const sys = decodeSysStats(r, 'stream_base')
+  return { link_state, link, tx_power_text, dynamic_text, power, sys }
+}
+
 export function decodeEvent(payload: Uint8Array, streamFlags = 0): Record<string, unknown> | null {
   const r = new Reader(payload)
   if (r.remaining < 3) return null
@@ -1439,6 +1447,8 @@ export function decodeEvent(payload: Uint8Array, streamFlags = 0): Record<string
         return { evt: eventId, contentType, data: decodeFactoryInputs(dataBytes) }
       case STREAM_XBOX_OUTPUT:
         return { evt: eventId, contentType, data: decodeXboxOutput(dataBytes) }
+      case STREAM_BASE:
+        return { evt: eventId, contentType, data: decodeBaseInfo(new Reader(dataBytes)) }
       default:
         return null
     }

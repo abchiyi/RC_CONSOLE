@@ -31,7 +31,13 @@
 .mdi-axis-arrow:before { content: "\F0D49"; }
 .mdi-axis-x-arrow:before { content: "\F0D4C"; }
 .mdi-backup-restore:before { content: "\F006F"; }
+.mdi-battery:before { content: "\F0079"; }
+.mdi-battery-20:before { content: "\F007B"; }
+.mdi-battery-50:before { content: "\F007E"; }
+.mdi-battery-80:before { content: "\F0081"; }
+.mdi-battery-alert:before { content: "\F0083"; }
 .mdi-battery-charging:before { content: "\F0084"; }
+.mdi-battery-off:before { content: "\F125D"; }
 .mdi-bell-outline:before { content: "\F009C"; }
 .mdi-bluetooth:before { content: "\F00AF"; }
 .mdi-check:before { content: "\F012C"; }
@@ -97,6 +103,10 @@
 .mdi-refresh:before { content: "\F0450"; }
 .mdi-restart:before { content: "\F0709"; }
 .mdi-shimmer:before { content: "\F1545"; }
+.mdi-signal-cellular-1:before { content: "\F08BC"; }
+.mdi-signal-cellular-2:before { content: "\F08BD"; }
+.mdi-signal-cellular-3:before { content: "\F08BE"; }
+.mdi-signal-cellular-outline:before { content: "\F08BF"; }
 .mdi-speedometer:before { content: "\F04C5"; }
 .mdi-swap-horizontal:before { content: "\F04E1"; }
 .mdi-tag-text-outline:before { content: "\F04FD"; }

@@ -40,8 +40,17 @@ export const useSysStatsStore = defineStore('sysStats', () => {
 
   function handleResponse (json: Record<string, unknown>): void {
     if (json.cmd !== 'get_sys_stats') return
-    const wall_us = json.wall_us as number | undefined
-    const cores = json.cores as number[] | undefined
+    applySample(json)
+    rr.tryResolve('get_sys_stats')
+  }
+
+  /**
+   * 录入一次系统状态采样。命令响应 (get_sys_stats) 与基础信息帧 (content_type=7 的系统块) 共用:
+   * CPU% 不是单帧可得的量, 由相邻两次采样的空闲计数差分得到, 所以只认采样、不关心来源。
+   */
+  function applySample (sample: Record<string, unknown>): void {
+    const wall_us = sample.wall_us as number | undefined
+    const cores = sample.cores as number[] | undefined
     if (typeof wall_us !== 'number' || !Array.isArray(cores)) return
 
     if (last !== null && wall_us > last.wall_us) {
@@ -54,19 +63,19 @@ export const useSysStatsStore = defineStore('sysStats', () => {
       })
       stats.value = {
         cpu,
-        free_heap: json.free_heap as number,
-        largest_block: json.largest_block as number,
-        min_free_heap: json.min_free_heap as number,
-        total_heap: (json.total_heap as number) ?? 0,
+        free_heap: sample.free_heap as number,
+        largest_block: sample.largest_block as number,
+        min_free_heap: sample.min_free_heap as number,
+        total_heap: (sample.total_heap as number) ?? 0,
       }
       ready.value = true
     }
     last = { wall_us, cores: [...cores] }
-    rr.tryResolve('get_sys_stats')
   }
 
   let pollTimer: ReturnType<typeof setInterval> | null = null
 
+  /** 单次拉取系统状态 (旧固件无基础信息帧时的兜底; 超时静默) */
   async function pollOnce (): Promise<void> {
     const p = rr.wait('get_sys_stats', 1500)
     await serialService.sendCommand('get_sys_stats')
@@ -108,5 +117,5 @@ export const useSysStatsStore = defineStore('sysStats', () => {
     }
   })
 
-  return { stats, ready, heapKB, handleResponse, startPolling, stopPolling, reset }
+  return { stats, ready, heapKB, handleResponse, applySample, pollOnce, startPolling, stopPolling, reset }
 })

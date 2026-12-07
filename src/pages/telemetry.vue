@@ -26,6 +26,13 @@
     </v-alert>
 
     <div v-if="serial.connected" class="telem-root">
+      <!-- 遥测断开: 固件 ELRS 库超过 1s 没有收到接收机的链路统计帧。
+           链路读数与飞控遥测的解码值、速率统计都已归零 (见 telemetry store 的 markLinkLost) -->
+      <div v-if="linkStats.telemetryLost" class="cal-hint">
+        <v-icon size="16" class="mt-0.5">mdi-wifi-off</v-icon>
+        <span>遥测已断开：超过 1 秒未收到接收机的链路统计，链路与飞控遥测数据已归零。</span>
+      </div>
+
       <!-- ① 接收状态 -->
       <v-card class="cal-card my-2" elevation="0" rounded="lg" variant="outlined">
         <v-card-item class="pb-0">
