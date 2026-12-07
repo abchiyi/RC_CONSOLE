@@ -1260,7 +1260,7 @@ async function saveCurrentModel(): Promise<boolean> {
   const rawChannels = editChannels.map(channelToRaw)
   const r = await configStore.setModel(props.slotIndex, {
     name,
-    channels: rawChannels,
+    channels: rawChannels as unknown as ModelChannel[],
     curve_enabled: curveEnabled,
     model_id: modelIdValue,
     lock_zero_imu: modelEdit.lock_zero_imu,
